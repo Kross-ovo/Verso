@@ -424,6 +424,13 @@ footer .icon {
   overflow: auto;
   padding: 0 12px 16px;
 }
+.results .more {
+  margin: 12px auto 4px;
+}
+.results .loading,
+.results .empty {
+  min-height: 112px;
+}
 .results a {
   display: flex;
   align-items: center;

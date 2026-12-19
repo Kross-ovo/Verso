@@ -28,40 +28,67 @@ import {
 } from "lucide-react";
 import {
   api,
-  categories,
   date,
-  match,
   postLink,
   preference,
   two,
   useLoad,
-  useTitle,
   type Site,
-  type Post,
+  type PublicPage,
+  type PostDetail,
 } from "./model";
+import { useDebouncedSearch, usePostPages } from "./usePostPages";
 import { Brand, Theme, Loading, Overlay, Cover, Meta } from "./shared";
 import "./journal.css";
 
 const Reader = lazy(() => import("./Reader"));
 const About = lazy(() => import("./About"));
-type Collection = { posts: Post[] };
-const pageSize = 9;
 const position = new Map<string, number>();
+type JournalData = {
+  site: Site;
+  listing: PublicPage | null;
+  post: PostDetail | null;
+};
 
-async function loadJournal(): Promise<[Site, Post[]]> {
+async function loadJournal(): Promise<JournalData> {
   const initial = document.getElementById("journal-data");
   if (initial?.textContent) {
     const data = JSON.parse(initial.textContent);
     initial.remove();
     return data;
   }
-  return Promise.all([api<Site>("site"), api<Post[]>("posts")]);
+  return { site: await api<Site>("site"), listing: null, post: null };
 }
 
-function SearchBox({ posts, close }: { posts: Post[]; close: () => void }) {
+function MorePosts({
+  pages,
+}: {
+  pages: ReturnType<typeof usePostPages<PublicPage>>;
+}) {
+  if (pages.error) return <Loading error={pages.error} retry={pages.retry} />;
+  if (!pages.data) return <Loading />;
+  if (!pages.hasMore) return null;
+  return (
+    <button
+      type="button"
+      className="secondary more"
+      disabled={pages.loading}
+      onClick={pages.more}
+    >
+      {pages.loading ? "加载中" : "更多文章"}
+    </button>
+  );
+}
+
+function SearchBox({ close }: { close: () => void }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
-  const results = posts.filter((p) => match(p, q));
+  const search = useDebouncedSearch(q);
+  const pages = usePostPages<PublicPage>(
+    "posts?q=" + encodeURIComponent(search),
+  );
+  const waiting = q.trim() !== search;
+  const results = waiting ? [] : (pages.data?.items ?? []);
   const nav = useNavigate();
   const list = useRef<HTMLDivElement>(null);
   function move(n: number) {
@@ -82,6 +109,7 @@ function SearchBox({ posts, close }: { posts: Post[]; close: () => void }) {
           data-focus
           aria-label="搜索文章"
           placeholder="搜索文章"
+          maxLength={500}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -105,7 +133,13 @@ function SearchBox({ posts, close }: { posts: Post[]; close: () => void }) {
           <X />
         </button>
       </form>
-      <p>{q.trim() ? "搜索结果 · " + results.length : "近期文章"}</p>
+      <p>
+        {waiting || !pages.data
+          ? "搜索文章"
+          : search
+            ? "搜索结果 · " + pages.data.total
+            : "近期文章"}
+      </p>
       <div ref={list} className="results">
         {results.map((p, i) => (
           <Link
@@ -120,16 +154,18 @@ function SearchBox({ posts, close }: { posts: Post[]; close: () => void }) {
             <ArrowUpRight />
           </Link>
         ))}
+        {!waiting && <MorePosts pages={pages} />}
+        {!waiting && pages.data?.total === 0 && (
+          <div className="empty">没有找到文章</div>
+        )}
       </div>
-      {!results.length && <div className="empty">没有找到文章</div>}
     </Overlay>
   );
 }
 
-function Feature({ posts }: Collection) {
+function Feature({ selected }: { selected: PublicPage["featured"] }) {
   const [index, setIndex] = useState(0);
   const x = useRef(0);
-  const selected = posts.filter((p) => p.featured);
   if (!selected.length) return null;
   const change = (delta: number) =>
     setIndex((i) => (i + selected.length + delta) % selected.length);
@@ -197,26 +233,22 @@ function Feature({ posts }: Collection) {
   );
 }
 
-function Home({ posts }: Collection) {
+function Home({ data }: { data: PublicPage }) {
   const [params, setParams] = useSearchParams();
   const [list, setList] = useState(() => preference("view") === "list");
   const category = params.get("category") || "";
-  const filtered = category
-    ? posts.filter((p) => p.category === category)
-    : posts;
-  const count = pageSize * Math.max(1, Number(params.get("page")) || 1);
   function toggle(value: boolean) {
     setList(value);
     preference("view", value ? "list" : "grid");
   }
   return (
     <>
-      <Feature posts={posts} />
+      <Feature selected={data.featured} />
       <section className="latest">
         <div className="section-heading">
           <h2>最新文章</h2>
           <div className="filters">
-            {["", ...categories(posts)].map((c) => (
+            {["", ...data.categories].map((c) => (
               <button
                 key={c}
                 aria-pressed={category === c}
@@ -250,7 +282,7 @@ function Home({ posts }: Collection) {
           </div>
         </div>
         <div className={list ? "entries rows" : "entries"} key={category}>
-          {filtered.slice(0, count).map((p) => (
+          {data.items.map((p) => (
             <Link className="entry" key={p.id} to={postLink(p)}>
               <div className="photo">
                 <Cover src={p.cover} />
@@ -264,37 +296,26 @@ function Home({ posts }: Collection) {
             </Link>
           ))}
         </div>
-        {!filtered.length && <div className="empty">暂无文章</div>}
-        {filtered.length > count && (
-          <button
-            className="secondary more"
-            onClick={() => {
-              params.set("page", String(count / pageSize + 1));
-              setParams(params, { replace: true });
-            }}
-          >
-            更多文章
-          </button>
-        )}
+        {!data.items.length && <div className="empty">暂无文章</div>}
       </section>
     </>
   );
 }
 
-function Archive({ posts }: Collection) {
+function Archive({ data }: { data: PublicPage }) {
   const [params, setParams] = useSearchParams();
   const filter = params.get("category") || "";
-  const filtered = posts.filter((p) => !filter || p.category === filter);
+  const filtered = data.items;
   const years = Array.from(
     new Set(filtered.map((p) => date(p.published_at).slice(0, 4))),
   );
   return (
     <section className="archive narrow">
       <h1>
-        文章归档<sup>{filtered.length}</sup>
+        文章归档<sup>{data.total}</sup>
       </h1>
       <div className="filters">
-        {["", ...categories(posts)].map((c) => (
+        {["", ...data.categories].map((c) => (
           <button
             key={c}
             aria-pressed={filter === c}
@@ -338,19 +359,66 @@ export function Missing() {
   );
 }
 
+function JournalRoutes({ data }: { data: JournalData }) {
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const browsing =
+    pathname === "/" || pathname === "/archive" || pathname === "/archive/";
+  const category = params.get("category") || "";
+  // Keep the last list while reading, but don't request it on a direct article visit.
+  const [filter, setFilter] = useState(browsing ? category : null);
+  if (browsing && filter !== category) setFilter(category);
+  const pages = usePostPages<PublicPage>(
+    filter === null ? "" : "posts?category=" + encodeURIComponent(filter),
+    data.listing ?? undefined,
+  );
+  const listing = (
+    <>
+      {pages.data &&
+        (pathname === "/" ? (
+          <Home data={pages.data} />
+        ) : (
+          <Archive data={pages.data} />
+        ))}
+      <MorePosts pages={pages} />
+    </>
+  );
+  return (
+    <Routes>
+      <Route index element={listing} />
+      <Route path="archive" element={listing} />
+      <Route
+        path="posts/:slug"
+        element={
+          <Reader
+            key={pathname}
+            initial={data.post}
+            siteName={data.site.name}
+          />
+        }
+      />
+      <Route path="about" element={<About site={data.site} />} />
+      <Route path="*" element={<Missing />} />
+    </Routes>
+  );
+}
+
 export default function Journal() {
   const { value, error, retry } = useLoad(loadJournal);
   const [search, setSearch] = useState(false);
   const { key, pathname } = useLocation();
-  const [site, posts] = value || [];
+  const site = value?.site;
   const name = site?.name || "间页";
   const title =
     pathname === "/archive"
       ? "归档"
       : pathname === "/about"
         ? "关于"
-        : posts?.find((p) => postLink(p) === pathname)?.title;
-  useTitle(title ? title + " · " + name : name);
+        : undefined;
+  useEffect(() => {
+    if (!pathname.startsWith("/posts/"))
+      document.title = title ? title + " · " + name : name;
+  }, [pathname, title, name]);
   useEffect(() => {
     const hotkey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -374,7 +442,7 @@ export default function Journal() {
     window.addEventListener("scroll", remember, { passive: true });
     return () => window.removeEventListener("scroll", remember);
   }, [key, pathname, value]);
-  if (!posts || !site) return <Loading error={error} retry={retry} />;
+  if (!site || !value) return <Loading error={error} retry={retry} />;
   return (
     <div className="shell">
       <header className="mast wrap">
@@ -399,13 +467,7 @@ export default function Journal() {
       </header>
       <main className="wrap">
         <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route index element={<Home posts={posts} />} />
-            <Route path="posts/:slug" element={<Reader posts={posts} />} />
-            <Route path="archive" element={<Archive posts={posts} />} />
-            <Route path="about" element={<About site={site} />} />
-            <Route path="*" element={<Missing />} />
-          </Routes>
+          <JournalRoutes data={value} />
         </Suspense>
       </main>
       <footer className="wrap">
@@ -425,7 +487,7 @@ export default function Journal() {
           <ArrowUp />
         </button>
       </footer>
-      {search && <SearchBox posts={posts} close={() => setSearch(false)} />}
+      {search && <SearchBox close={() => setSearch(false)} />}
     </div>
   );
 }

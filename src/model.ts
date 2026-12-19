@@ -23,6 +23,21 @@ export type Post = Article & {
   updated_at: string;
   version: number;
 };
+export type PostSummary = Omit<Post, "body">;
+export type PostDetail = Post & { next: Pick<Post, "title" | "slug"> | null };
+export type PostPage = {
+  items: PostSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+  categories: string[];
+};
+export type PublicPage = PostPage & {
+  featured: (PostSummary & { read_minutes: number })[];
+};
+export type AdminPage = PostPage & {
+  counts: Record<Status | "all", number>;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -37,12 +52,14 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const multipart = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch("/api/" + path, {
       method,
+      signal,
       headers:
         body && !multipart ? { "Content-Type": "application/json" } : undefined,
       body: multipart ? body : JSON.stringify(body),
@@ -74,14 +91,7 @@ export const date = (iso: string | null) =>
 export const two = (n: number) => String(n).padStart(2, "0");
 export const readTime = (body: string) =>
   Math.max(1, Math.ceil(body.replace(/\s+/g, "").length / 350)) + " 分钟阅读";
-export const categories = (posts: Post[]) =>
-  Array.from(new Set(posts.map((p) => p.category)));
-export const match = (p: Post, q: string) =>
-  !q.trim() ||
-  [p.title, p.excerpt, p.category, p.body].some((v) =>
-    v.toLowerCase().includes(q.toLowerCase().trim()),
-  );
-export const postLink = (p: Post) => "/posts/" + p.slug;
+export const postLink = (p: Pick<Post, "slug">) => "/posts/" + p.slug;
 
 export function preference(key: string, value?: string) {
   try {

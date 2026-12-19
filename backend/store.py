@@ -117,11 +117,10 @@ class SiteData(StoredData):
     email: str = Field(default="", max_length=254, pattern=r"^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$")
 
 
-class PostData(StoredData):
+class PostFields(StoredData):
     title: str = Field(min_length=1, max_length=180)
     slug: str = Field(default="", max_length=120, pattern=r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$")
     excerpt: str = Field(default="", max_length=600)
-    body: str = Field(default="", max_length=500000)
     cover: str = Field(default="", max_length=2048)
     category: str = Field(default="随笔", min_length=1, max_length=36)
     featured: bool = False
@@ -155,11 +154,16 @@ class PostData(StoredData):
         return as_utc(value) if value else None
 
 
+class PostData(PostFields):
+    body: str = Field(default="", max_length=500000)
+
+
 class PostEdit(PostData):
     version: int = Field(ge=1)
 
 
-class PostView(PostEdit):
+class PostSummary(PostFields):
+    version: int = Field(ge=1)
     id: int
     updated_at: datetime
 
@@ -167,6 +171,10 @@ class PostView(PostEdit):
     @classmethod
     def normalize_updated(cls, value: datetime) -> datetime:
         return as_utc(value)
+
+
+class PostView(PostSummary):
+    body: str
 
 
 def initialize(engine: Engine, seed: Path) -> None:

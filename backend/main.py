@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from admin import MAX_FILE, admin_router
+from listings import configure_sqlite
 from public import public_router
 from store import ROOT, Settings, initialize
 
@@ -18,6 +19,10 @@ def error(status: int, message: str):
 
 async def validation_error(request: Request, exc: RequestValidationError):
     messages = {
+        "page": "页码需为正整数",
+        "page_size": "每页文章数需为 1 至 100",
+        "q": "搜索内容无效或超过 500 个字符",
+        "status": "无效的文章状态",
         "username": "请填写账号",
         "password": "请填写密码",
         "title": "标题需为 1 至 180 个字符",
@@ -40,6 +45,9 @@ async def validation_error(request: Request, exc: RequestValidationError):
 def create_app(config: Settings | None = None):
     cfg = config or Settings.load()
     engine = create_engine(cfg.database_url, pool_pre_ping=True, hide_parameters=True)
+
+    if engine.dialect.name == "sqlite":
+        configure_sqlite(engine)
 
     @asynccontextmanager
     async def lifespan(app):

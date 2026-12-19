@@ -5,35 +5,102 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import TypeAdapter
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, defer
 
-from store import Post, PostView, Settings, Site, SiteData, as_utc
-
-PUBLISHED = (
-    select(Post)
-    .where(Post.status == "published")
-    .order_by(Post.published_at.desc(), Post.id.desc())
+from listings import (
+    SUMMARY,
+    Category,
+    PageNumber,
+    PageSize,
+    PostPage,
+    SearchTerm,
+    categories,
+    character_count,
+    page_items,
 )
-PUBLIC_DATA = TypeAdapter(tuple[SiteData, list[PostView]])
+from store import Post, PostSummary, PostView, Settings, Site, SiteData, StoredData, as_utc
+
+VISIBLE = Post.status == "published"
+PUBLISHED = select(Post).where(VISIBLE).order_by(Post.published_at.desc(), Post.id.desc())
 
 
-def initial_data(html: str, site: Site, posts: list[Post]) -> str:
-    # Only pass the same public fields as the API. A literal "<" could end the script tag.
-    data = PUBLIC_DATA.dump_json(PUBLIC_DATA.validate_python((site, posts))).decode()
-    safe = data.replace("<", "\\u003c")
+class Featured(PostSummary):
+    read_minutes: int
+
+
+class PublicPage(PostPage):
+    featured: list[Featured]
+
+
+class NextPost(StoredData):
+    title: str
+    slug: str
+
+
+class PostDetail(PostView):
+    next: NextPost | None = None
+
+
+class InitialData(BaseModel):
+    site: SiteData
+    listing: PublicPage | None
+    post: PostDetail | None
+
+
+def initial_data(html: str, data: InitialData) -> str:
+    # A literal "<" could end the script tag, even within a JSON string.
+    safe = data.model_dump_json().replace("<", "\\u003c")
     tag = f'<script type="application/json" id="journal-data">{safe}</script>'
     return html.replace("</body>", tag + "</body>", 1)
 
 
-def article(db: Session, slug: str) -> Post | None:
+def featured_posts(db: Session) -> list[Featured]:
+    query = (
+        SUMMARY.add_columns(character_count(db).label("characters"))
+        .where(VISIBLE, Post.featured.is_(True))
+        .order_by(Post.published_at.desc(), Post.id.desc())
+    )
+    return [
+        Featured(**row, read_minutes=max(1, (row["characters"] + 349) // 350))
+        for row in db.execute(query).mappings()
+    ]
+
+
+def listing(db: Session, category: str, page: int = 1, page_size: int = 9, q: str = ""):
+    visible = VISIBLE & (Post.category == category) if category else VISIBLE
+    items, total = page_items(db, visible, Post.published_at, page, page_size, q)
+    include_extras = page == 1 and not q
+    return PublicPage(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        categories=categories(db, VISIBLE, Post.published_at) if include_extras else [],
+        featured=featured_posts(db) if include_extras else [],
+    )
+
+
+def article(db: Session, slug: str) -> PostDetail | None:
     if len(slug) > 120 or not re.fullmatch(r"[a-z0-9-]+", slug):
         return None
-    return db.scalar(PUBLISHED.where(Post.slug == slug))
+    post = db.scalar(PUBLISHED.where(Post.slug == slug))
+    if not post:
+        return None
+    result = PostDetail.model_validate(post)
+    # Seek the immediately older post, wrapping to the newest on the final article.
+    candidates = (
+        PUBLISHED.with_only_columns(Post.title, Post.slug).where(Post.id != post.id).limit(1)
+    )
+    older = tuple_(Post.published_at, Post.id) < (post.published_at, post.id)
+    following = db.execute(candidates.where(older)).first() or db.execute(candidates).first()
+    if following:
+        result.next = NextPost.model_validate(following)
+    return result
 
 
-def metadata(html: str, site: Site, post: Post | None, base: str) -> str:
+def metadata(html: str, site: Site, post: PostDetail | None, base: str) -> str:
     title = f"{post.title} · {site.name}" if post else site.name
     description = (post.excerpt if post else None) or site.tagline
     values = {
@@ -73,11 +140,17 @@ def public_router(cfg: Settings, database) -> APIRouter:
     def site(db: Session = Depends(database)):
         return db.get(Site, 1)
 
-    @router.get("/api/posts", response_model=list[PostView])
-    def posts(db: Session = Depends(database)):
-        return db.scalars(PUBLISHED).all()
+    @router.get("/api/posts", response_model=PublicPage)
+    def posts(
+        page: PageNumber = 1,
+        page_size: PageSize = 9,
+        category: Category = "",
+        q: SearchTerm = "",
+        db: Session = Depends(database),
+    ):
+        return listing(db, category.strip(), page, page_size, q.strip())
 
-    @router.get("/api/posts/{slug}", response_model=PostView)
+    @router.get("/api/posts/{slug}", response_model=PostDetail)
     def one_post(slug: str, db: Session = Depends(database)):
         post = article(db, slug)
         if not post:
@@ -127,7 +200,9 @@ def public_router(cfg: Settings, database) -> APIRouter:
         )
 
     @router.get("/{path:path}")
-    def page(path: str, request: Request, db: Session = Depends(database)):
+    def page(
+        path: str, request: Request, category: Category = "", db: Session = Depends(database)
+    ):
         if path.split("/", 1)[0] == "api":
             raise HTTPException(404, "接口不存在")
         index = cfg.dist / "index.html"
@@ -149,18 +224,18 @@ def public_router(cfg: Settings, database) -> APIRouter:
                 html, headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-store"}
             )
         site = db.get(Site, 1)
-        published = list(db.scalars(PUBLISHED))
-        post = None
-        code = 200 if path.rstrip("/") in ("", "index.html", "archive", "about") else 404
-        if path.startswith("posts/"):
-            slug = path.removeprefix("posts/").rstrip("/")
-            post = next((p for p in published if p.slug == slug), None)
-            code = 200 if post else 404
+        route = path.rstrip("/")
+        posts = (
+            listing(db, category.strip()) if route in ("", "index.html", "archive") else None
+        )
+        post = article(db, route.removeprefix("posts/")) if route.startswith("posts/") else None
+        code = 200 if posts or post or route == "about" else 404
         html = metadata(html, site, post, base(request))
-        hero = post or (next((p for p in published if p.featured), None) if not path else None)
+        hero = post or (posts.featured[0] if not route and posts and posts.featured else None)
         if hero and hero.cover:
             preload = f'<link rel="preload" as="image" href="{escape(hero.cover)}">'
             html = html.replace("</head>", preload + "</head>", 1)
-        return HTMLResponse(initial_data(html, site, published), status_code=code)
+        data = InitialData(site=site, listing=posts, post=post)
+        return HTMLResponse(initial_data(html, data), status_code=code)
 
     return router
