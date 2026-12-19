@@ -29,6 +29,7 @@ import {
 import {
   api,
   date,
+  issueDate,
   postLink,
   preference,
   two,
@@ -39,6 +40,7 @@ import {
 } from "./model";
 import { useDebouncedSearch, usePostPages } from "./usePostPages";
 import { Brand, Theme, Loading, Overlay, Cover, Meta } from "./shared";
+import { Print, Bookplate } from "./Print";
 import "./journal.css";
 
 const Reader = lazy(() => import("./Reader"));
@@ -75,7 +77,7 @@ function MorePosts({
       disabled={pages.loading}
       onClick={pages.more}
     >
-      {pages.loading ? "加载中" : "更多文章"}
+      {pages.loading ? "Loading" : "More articles"}
     </button>
   );
 }
@@ -97,7 +99,7 @@ function SearchBox({ close }: { close: () => void }) {
     list.current?.children[next]?.scrollIntoView({ block: "nearest" });
   }
   return (
-    <Overlay label="搜索文章" onClose={close} className="searchbox">
+    <Overlay label="Search articles" onClose={close} className="searchbox">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -107,8 +109,8 @@ function SearchBox({ close }: { close: () => void }) {
         <Search />
         <input
           data-focus
-          aria-label="搜索文章"
-          placeholder="搜索文章"
+          aria-label="Search articles"
+          placeholder="Search articles"
           maxLength={500}
           value={q}
           onChange={(e) => {
@@ -126,7 +128,7 @@ function SearchBox({ close }: { close: () => void }) {
         />
         <button
           type="button"
-          aria-label="关闭"
+          aria-label="Close"
           className="icon"
           onClick={close}
         >
@@ -135,10 +137,10 @@ function SearchBox({ close }: { close: () => void }) {
       </form>
       <p>
         {waiting || !pages.data
-          ? "搜索文章"
+          ? "Search articles"
           : search
-            ? "搜索结果 · " + pages.data.total
-            : "近期文章"}
+            ? "Results · " + pages.data.total
+            : "Recent articles"}
       </p>
       <div ref={list} className="results">
         {results.map((p, i) => (
@@ -156,10 +158,26 @@ function SearchBox({ close }: { close: () => void }) {
         ))}
         {!waiting && <MorePosts pages={pages} />}
         {!waiting && pages.data?.total === 0 && (
-          <div className="empty">没有找到文章</div>
+          <div className="empty">No articles found.</div>
         )}
       </div>
     </Overlay>
+  );
+}
+
+function Heading({ title }: { title: string }) {
+  const i = title.lastIndexOf(" ");
+  return (
+    <h1 className={title.length > 41 ? "long" : ""}>
+      {i < 0 ? (
+        title
+      ) : (
+        <>
+          {title.slice(0, i + 1)}
+          <em>{title.slice(i + 1)}</em>
+        </>
+      )}
+    </h1>
   );
 }
 
@@ -173,7 +191,7 @@ function Feature({ selected }: { selected: PublicPage["featured"] }) {
   return (
     <section
       className="feature"
-      aria-label="精选文章"
+      aria-label="Featured articles"
       onTouchStart={(e) => {
         x.current = e.touches[0].clientX;
       }}
@@ -186,44 +204,51 @@ function Feature({ selected }: { selected: PublicPage["featured"] }) {
         if (e.key === "ArrowRight") change(1);
       }}
     >
-      {selected.map((p, i) => (
-        <div key={p.id} className={"slide" + (index === i ? " current" : "")}>
-          <Cover src={p.cover} eager={i === index} />
+      <Link className="lead" to={postLink(post)}>
+        <div className="lead-copy" key={post.id} aria-live="polite">
+          <div className="eyebrow">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              {Array.from({ length: 8 }, (_, i) => (
+                <path
+                  key={i}
+                  d="M12 0v24"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  transform={`rotate(${i * 22.5} 12 12)`}
+                />
+              ))}
+            </svg>
+            Featured <span>{post.category}</span>
+          </div>
+          <Heading title={post.title} />
+          {post.excerpt && <p>{post.excerpt}</p>}
+          <div className="lead-foot">
+            <span className="read">
+              Read article <ArrowUpRight />
+            </span>
+            <span>{post.read_minutes} min read</span>
+          </div>
         </div>
-      ))}
-      <Link aria-live="polite" className="lead" to={postLink(post)}>
-        <div key={post.id}>
-          <div className="eyebrow">精选文章</div>
-          <h1 className={post.title.length > 12 ? "long" : ""}>{post.title}</h1>
-          <Meta p={post} />
-          <span className="read">
-            阅读全文
-            <ArrowRight />
-          </span>
+        <div className="art" key={"art" + post.id}>
+          <Print index={index} />
         </div>
       </Link>
       {selected.length > 1 && (
         <div className="slide-controls">
-          <div className="counter">
-            {two(index + 1)}
-            <div>
-              <i
-                style={{ width: ((index + 1) / selected.length) * 100 + "%" }}
-              />
-            </div>
-            <span>{two(selected.length)}</span>
-          </div>
           <button
             className="icon"
             onClick={() => change(-1)}
-            aria-label="上一篇精选"
+            aria-label="Previous feature"
           >
             <ArrowLeft />
           </button>
+          <span className="counter">
+            {two(index + 1)} <i /> <span>{two(selected.length)}</span>
+          </span>
           <button
             className="icon"
             onClick={() => change(1)}
-            aria-label="下一篇精选"
+            aria-label="Next feature"
           >
             <ArrowRight />
           </button>
@@ -235,6 +260,7 @@ function Feature({ selected }: { selected: PublicPage["featured"] }) {
 
 function Home({ data }: { data: PublicPage }) {
   const [params, setParams] = useSearchParams();
+  const EntriesHeading = data.featured.length ? "h2" : "h1";
   const [list, setList] = useState(() => preference("view") === "list");
   const category = params.get("category") || "";
   function toggle(value: boolean) {
@@ -246,7 +272,9 @@ function Home({ data }: { data: PublicPage }) {
       <Feature selected={data.featured} />
       <section className="latest">
         <div className="section-heading">
-          <h2>最新文章</h2>
+          <EntriesHeading>
+            Latest <em>entries</em>
+          </EntriesHeading>
           <div className="filters">
             {["", ...data.categories].map((c) => (
               <button
@@ -256,7 +284,7 @@ function Home({ data }: { data: PublicPage }) {
                   setParams(c ? { category: c } : {}, { replace: true })
                 }
               >
-                {c || "全部"}
+                {c || "All"}
               </button>
             ))}
           </div>
@@ -264,8 +292,8 @@ function Home({ data }: { data: PublicPage }) {
             <button
               className="icon"
               aria-pressed={!list}
-              aria-label="网格视图"
-              title="网格视图"
+              aria-label="Grid view"
+              title="Grid view"
               onClick={() => toggle(false)}
             >
               <LayoutGrid />
@@ -273,8 +301,8 @@ function Home({ data }: { data: PublicPage }) {
             <button
               className="icon"
               aria-pressed={list}
-              aria-label="列表视图"
-              title="列表视图"
+              aria-label="List view"
+              title="List view"
               onClick={() => toggle(true)}
             >
               <List />
@@ -284,19 +312,19 @@ function Home({ data }: { data: PublicPage }) {
         <div className={list ? "entries rows" : "entries"} key={category}>
           {data.items.map((p) => (
             <Link className="entry" key={p.id} to={postLink(p)}>
-              <div className="photo">
-                <Cover src={p.cover} />
-              </div>
               <div className="info">
                 <Meta p={p} short />
                 <h3>{p.title}</h3>
                 {p.excerpt && <p>{p.excerpt}</p>}
               </div>
+              <div className="photo">
+                <Cover src={p.cover} fallback={<Bookplate seed={p.id} />} />
+              </div>
               <ArrowUpRight className="row-arrow" />
             </Link>
           ))}
         </div>
-        {!data.items.length && <div className="empty">暂无文章</div>}
+        {!data.items.length && <div className="empty">No entries yet.</div>}
       </section>
     </>
   );
@@ -312,7 +340,7 @@ function Archive({ data }: { data: PublicPage }) {
   return (
     <section className="archive narrow">
       <h1>
-        文章归档<sup>{data.total}</sup>
+        Archive<sup>{data.total}</sup>
       </h1>
       <div className="filters">
         {["", ...data.categories].map((c) => (
@@ -323,7 +351,7 @@ function Archive({ data }: { data: PublicPage }) {
               setParams(c ? { category: c } : {}, { replace: true })
             }
           >
-            {c || "全部"}
+            {c || "All"}
           </button>
         ))}
       </div>
@@ -335,7 +363,9 @@ function Archive({ data }: { data: PublicPage }) {
               .filter((p) => date(p.published_at).startsWith(year))
               .map((p) => (
                 <Link to={postLink(p)} key={p.id}>
-                  <time>{date(p.published_at).slice(5)}</time>
+                  <time>
+                    {p.published_at && issueDate(p.published_at).split(",")[0]}
+                  </time>
                   <h3>{p.title}</h3>
                   <span>{p.category}</span>
                   <ArrowUpRight />
@@ -344,7 +374,7 @@ function Archive({ data }: { data: PublicPage }) {
           </div>
         </section>
       ))}
-      {!filtered.length && <div className="empty">暂无文章</div>}
+      {!filtered.length && <div className="empty">No entries yet.</div>}
     </section>
   );
 }
@@ -353,7 +383,7 @@ export function Missing() {
     <div className="loading">
       <h1>404</h1>
       <Link className="secondary" to="/">
-        返回首页
+        Back to journal
       </Link>
     </div>
   );
@@ -408,12 +438,12 @@ export default function Journal() {
   const [search, setSearch] = useState(false);
   const { key, pathname } = useLocation();
   const site = value?.site;
-  const name = site?.name || "间页";
+  const name = site?.name || "Verso";
   const title =
     pathname === "/archive"
-      ? "归档"
+      ? "Archive"
       : pathname === "/about"
-        ? "关于"
+        ? "About"
         : undefined;
   useEffect(() => {
     if (!pathname.startsWith("/posts/"))
@@ -448,18 +478,19 @@ export default function Journal() {
       <header className="mast wrap">
         <Brand name={name} />
         <nav>
-          <NavLink to="/">首页</NavLink>
-          <NavLink to="/archive">归档</NavLink>
-          <NavLink to="/about">关于</NavLink>
+          <NavLink to="/">Journal</NavLink>
+          <NavLink to="/archive">Archive</NavLink>
+          <NavLink to="/about">About</NavLink>
         </nav>
         <div className="actions">
           <button
-            className="icon"
-            aria-label="搜索"
-            title="搜索 (Ctrl K)"
+            className="icon open-search"
+            aria-label="Search"
+            title="Search (Ctrl K)"
             onClick={() => setSearch(true)}
           >
             <Search />
+            <span>Search</span>
           </button>
           <span className="divider" />
           <Theme />
@@ -474,14 +505,14 @@ export default function Journal() {
         <span>
           © {new Date().getFullYear()} {name}
         </span>
-        <a href="/feed.xml" title="RSS 订阅">
+        <a href="/feed.xml" title="RSS feed">
           <Rss />
           RSS
         </a>
-        <Link to="/admin">管理</Link>
+        <Link to="/admin">Admin</Link>
         <button
           className="icon"
-          aria-label="回到顶部"
+          aria-label="Back to top"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
           <ArrowUp />

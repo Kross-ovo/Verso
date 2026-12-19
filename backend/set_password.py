@@ -10,13 +10,13 @@ ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 def main():
-    password = getpass("新的管理员密码（至少 12 位） ")
+    password = getpass("New admin password (at least 12 characters) ")
     if len(password) < 12 or not password.strip():
-        raise SystemExit("密码太短")
-    if getpass("再次输入 ") != password:
-        raise SystemExit("两次密码不一致")
+        raise SystemExit("Enter at least 12 characters.")
+    if getpass("Confirm password ") != password:
+        raise SystemExit("The passwords do not match.")
     set_key(ENV_FILE, "ADMIN_PASSWORD_HASH", PasswordHasher().hash(password))
-    print("管理员密码已更新，重启服务后生效。")
+    print("Admin password updated. Restart the server to use it.")
 
 
 if __name__ == "__main__":

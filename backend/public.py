@@ -10,15 +10,18 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, defer
 
 from listings import (
+    HAN,
     SUMMARY,
+    WORD,
     Category,
     PageNumber,
     PageSize,
     PostPage,
     SearchTerm,
     categories,
-    character_count,
     page_items,
+    read_minutes,
+    token_count,
 )
 from store import Post, PostSummary, PostView, Settings, Site, SiteData, StoredData, as_utc
 
@@ -58,12 +61,14 @@ def initial_data(html: str, data: InitialData) -> str:
 
 def featured_posts(db: Session) -> list[Featured]:
     query = (
-        SUMMARY.add_columns(character_count(db).label("characters"))
+        SUMMARY.add_columns(
+            token_count(db, WORD).label("words"), token_count(db, HAN).label("han")
+        )
         .where(VISIBLE, Post.featured.is_(True))
         .order_by(Post.published_at.desc(), Post.id.desc())
     )
     return [
-        Featured(**row, read_minutes=max(1, (row["characters"] + 349) // 350))
+        Featured(**row, read_minutes=read_minutes(row["words"], row["han"]))
         for row in db.execute(query).mappings()
     ]
 
@@ -154,7 +159,7 @@ def public_router(cfg: Settings, database) -> APIRouter:
     def one_post(slug: str, db: Session = Depends(database)):
         post = article(db, slug)
         if not post:
-            raise HTTPException(404, "文章不存在")
+            raise HTTPException(404, "Post not found.")
         return post
 
     @router.get("/feed.xml")
@@ -166,7 +171,7 @@ def public_router(cfg: Settings, database) -> APIRouter:
         SubElement(channel, "title").text = site.name
         SubElement(channel, "link").text = origin + "/"
         SubElement(channel, "description").text = site.tagline or site.name
-        SubElement(channel, "language").text = "zh-CN"
+        SubElement(channel, "language").text = "en"
         for post in db.scalars(PUBLISHED.options(defer(Post.body)).limit(30)):
             url = f"{origin}/posts/{post.slug}"
             item = SubElement(channel, "item")
@@ -204,10 +209,10 @@ def public_router(cfg: Settings, database) -> APIRouter:
         path: str, request: Request, category: Category = "", db: Session = Depends(database)
     ):
         if path.split("/", 1)[0] == "api":
-            raise HTTPException(404, "接口不存在")
+            raise HTTPException(404, "Endpoint not found.")
         index = cfg.dist / "index.html"
         if not index.is_file():
-            raise HTTPException(404, "前端尚未构建")
+            raise HTTPException(404, "Build the frontend before opening the site.")
         if (
             path
             and path != "index.html"
@@ -231,9 +236,8 @@ def public_router(cfg: Settings, database) -> APIRouter:
         post = article(db, route.removeprefix("posts/")) if route.startswith("posts/") else None
         code = 200 if posts or post or route == "about" else 404
         html = metadata(html, site, post, base(request))
-        hero = post or (posts.featured[0] if not route and posts and posts.featured else None)
-        if hero and hero.cover:
-            preload = f'<link rel="preload" as="image" href="{escape(hero.cover)}">'
+        if post and post.cover:
+            preload = f'<link rel="preload" as="image" href="{escape(post.cover)}">'
             html = html.replace("</head>", preload + "</head>", 1)
         data = InitialData(site=site, listing=posts, post=post)
         return HTMLResponse(initial_data(html, data), status_code=code)

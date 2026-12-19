@@ -51,9 +51,9 @@ function Article({ post }: { post: PostDetail }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(location.href);
-      setMessage("已复制文章链接");
+      setMessage("Link copied");
     } catch {
-      setMessage("无法复制，请使用浏览器地址栏");
+      setMessage("Copy the link from your address bar.");
     }
   }
   return (
@@ -67,15 +67,15 @@ function Article({ post }: { post: PostDetail }) {
           </Link>
           <button
             className="icon"
-            aria-label="复制链接"
-            title="复制链接"
+            aria-label="Copy link"
+            title="Copy link"
             onClick={copy}
           >
             <Link2 />
           </button>
           <button
             className="icon"
-            aria-label="返回顶部"
+            aria-label="Back to top"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           >
             <ArrowUp />
@@ -83,7 +83,7 @@ function Article({ post }: { post: PostDetail }) {
         </div>
         {next && (
           <Link to={postLink(next)}>
-            <span>下一篇</span>
+            <span>Next article</span>
             <h3>{next.title}</h3>
             <ArrowRight />
           </Link>

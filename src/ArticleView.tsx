@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type Article } from "./model";
+import { Bookplate } from "./Print";
 import { Cover, Meta } from "./shared";
 import { proseSpacing } from "./proseSpacing";
 import "./reading.css";
@@ -49,7 +50,11 @@ export function ArticleView({ post }: { post: Article }) {
       </header>
       {post.cover && (
         <div className="banner">
-          <Cover src={post.cover} eager />
+          <Cover
+            src={post.cover}
+            eager
+            fallback={<Bookplate seed={post.title.length} />}
+          />
         </div>
       )}
       <Markdown text={post.body} />

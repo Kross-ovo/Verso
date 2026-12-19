@@ -26,7 +26,7 @@ import {
 import {
   ApiError,
   api,
-  date,
+  issueDate,
   postLink,
   useLoad,
   useTitle,
@@ -46,6 +46,38 @@ export type StudioActions = {
   notify: (message: string) => void;
   fail: (e: unknown) => void;
 };
+
+// The two fans share a spine, like a book held partly open.
+function Frontispiece() {
+  return (
+    <svg
+      className="login-art"
+      aria-hidden="true"
+      viewBox="0 0 640 760"
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+    >
+      <circle cx="384" cy="236" r="88" fill="#f5f0de" />
+      <path d="M268 511 Q460 239 704 298 V800 H268Z" fill="#121e44" />
+      <path d="M268 511 Q118 324 -100 380 V800 H268Z" fill="#293b86" />
+      {Array.from({ length: 63 }, (_, i) => (
+        <g key={i} transform={`translate(0 ${i * 4.6})`}>
+          <path
+            d={`M268 511 Q${118 - i} ${324 + i * 1.15} -100 ${380 - i * 2.6}`}
+            stroke="#a6baf0"
+            strokeWidth="1.2"
+          />
+          <path
+            d={`M268 511 Q${460 - i} ${239 - i * 1.3} 704 ${298 + i * 1.1}`}
+            stroke="#f5f0de"
+            strokeWidth="1.3"
+          />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Login({ site, success }: { site: Site; success: () => void }) {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
@@ -68,22 +100,21 @@ function Login({ site, success }: { site: Site; success: () => void }) {
   }
   return (
     <div className="login">
-      <div className="login-art">
-        <img src="/photos/stairs.webp" alt="" />
-      </div>
+      <Frontispiece />
       <main>
         <div>
           <Brand name={site.name} />
           <Theme />
         </div>
         <form onSubmit={login}>
-          <h1>管理登录</h1>
+          <p className="studio-label">Editorial studio</p>
+          <h1>Sign in</h1>
           <label className="field">
-            账号
+            Username
             <input name="username" autoComplete="username" required />
           </label>
           <div className="field">
-            <label htmlFor="password">密码</label>
+            <label htmlFor="password">Password</label>
             <div className="password">
               <input
                 id="password"
@@ -95,7 +126,7 @@ function Login({ site, success }: { site: Site; success: () => void }) {
               <button
                 className="icon"
                 type="button"
-                aria-label={show ? "隐藏密码" : "显示密码"}
+                aria-label={show ? "Hide password" : "Show password"}
                 onClick={() => setShow((v) => !v)}
               >
                 {show ? <EyeOff /> : <Eye />}
@@ -108,13 +139,13 @@ function Login({ site, success }: { site: Site; success: () => void }) {
             </p>
           )}
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "登录中" : "登录"}
+            {busy ? "Signing in…" : "Sign in"}
             <ArrowRight />
           </button>
         </form>
         <Link to="/">
           <ArrowLeft />
-          返回首页
+          Back to journal
         </Link>
       </main>
     </div>
@@ -124,25 +155,25 @@ function Login({ site, success }: { site: Site; success: () => void }) {
 function Bar({ site, logout }: { site: Site; logout: () => void }) {
   return (
     <div className="bar">
-      <header className="mast wrap">
+      <header className="studio-mast wrap">
         <Brand name={site.name} />
-        <nav>
+        <nav aria-label="Studio">
           <NavLink to="/admin" end>
-            文章
+            Posts
           </NavLink>
-          <NavLink to="/admin/settings">站点设置</NavLink>
+          <NavLink to="/admin/settings">Settings</NavLink>
         </nav>
-        <div className="actions">
+        <div className="studio-actions">
           <Link to="/" className="visit" target="_blank">
-            访问站点
+            View site
             <ArrowUpRight />
           </Link>
           <span className="divider" />
           <Theme />
           <button
             className="icon"
-            aria-label="退出登录"
-            title="退出登录"
+            aria-label="Sign out"
+            title="Sign out"
             onClick={logout}
           >
             <LogOut />
@@ -154,10 +185,10 @@ function Bar({ site, logout }: { site: Site; logout: () => void }) {
 }
 
 const tabs = {
-  all: "全部",
-  published: "已发布",
-  draft: "草稿",
-  trash: "回收站",
+  all: "All",
+  published: "Published",
+  draft: "Drafts",
+  trash: "Trash",
 };
 function Dashboard({ notify, fail }: StudioActions) {
   const [tab, setTab] = useState<keyof typeof tabs>("all");
@@ -198,18 +229,21 @@ function Dashboard({ notify, fail }: StudioActions) {
       // The list omits the body. Only act on the version the user saw.
       const post = await api<Post>(path);
       if (post.version !== p.version)
-        throw new ApiError("文章已在其他窗口修改，请核对后重试", 409);
+        throw new ApiError(
+          "This post changed in another window. Review the latest version and try again.",
+          409,
+        );
       if (status === "remove") {
         await api(path, "DELETE");
-        notify("文章已删除");
+        notify("Post deleted");
       } else {
         await api(path, "PUT", { ...post, status });
         notify(
           status === "trash"
-            ? "已移入回收站"
+            ? "Moved to trash"
             : p.status === "trash"
-              ? "已恢复为草稿"
-              : "已转为草稿",
+              ? "Restored as draft"
+              : "Reverted to draft",
         );
       }
       refresh();
@@ -224,14 +258,21 @@ function Dashboard({ notify, fail }: StudioActions) {
   return (
     <main className="workspace">
       <div className="studio-heading">
-        <h1>文章管理</h1>
+        <div>
+          <p className="studio-label">Editorial studio</p>
+          <h1>Posts</h1>
+        </div>
         <Link className="primary" to="/admin/new">
           <Plus />
-          写文章
+          New post
         </Link>
       </div>
       <div className="table-top">
-        <div className="filters">
+        <div
+          className="post-filters"
+          role="group"
+          aria-label="Filter by status"
+        >
           {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => (
             <button
               key={t}
@@ -249,8 +290,8 @@ function Dashboard({ notify, fail }: StudioActions) {
         <label className="find">
           <Search />
           <input
-            aria-label="搜索文章"
-            placeholder="搜索文章"
+            aria-label="Search posts"
+            placeholder="Search posts"
             value={query}
             type="search"
             maxLength={500}
@@ -265,11 +306,11 @@ function Dashboard({ notify, fail }: StudioActions) {
       <table className="post-table" aria-busy={loading || searching}>
         <thead>
           <tr>
-            <th>文章</th>
-            <th>分类</th>
-            <th>状态</th>
-            <th>更新日期</th>
-            <th>操作</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -277,15 +318,20 @@ function Dashboard({ notify, fail }: StudioActions) {
             const edit = "/admin/edit/" + p.id;
             const title = (
               <>
-                <div className="thumb">
-                  <Cover src={p.cover} />
+                <div className="thumb" aria-hidden="true">
+                  <Cover
+                    src={p.cover}
+                    fallback={
+                      <i className="folio">{String(p.id).padStart(2, "0")}</i>
+                    }
+                  />
                 </div>
                 <span>{p.title}</span>
                 {p.featured && (
                   <Star
                     className="star"
                     fill="currentColor"
-                    aria-label="精选"
+                    aria-label="Featured"
                   />
                 )}
               </>
@@ -303,16 +349,20 @@ function Dashboard({ notify, fail }: StudioActions) {
                 </td>
                 <td>{p.category}</td>
                 <td>
-                  <span className={"status " + p.status}>{tabs[p.status]}</span>
+                  <span className={"status " + p.status}>
+                    {p.status === "draft" ? "Draft" : tabs[p.status]}
+                  </span>
                 </td>
-                <td>{date(p.updated_at)}</td>
+                <td>
+                  <time dateTime={p.updated_at}>{issueDate(p.updated_at)}</time>
+                </td>
                 <td>
                   {p.status === "trash" ? (
                     <div className="post-tools">
                       <button
                         className="icon"
-                        aria-label="恢复为草稿"
-                        title="恢复为草稿"
+                        aria-label="Restore as draft"
+                        title="Restore as draft"
                         disabled={!!pending}
                         onClick={() => update(p, "draft")}
                       >
@@ -320,8 +370,8 @@ function Dashboard({ notify, fail }: StudioActions) {
                       </button>
                       <button
                         className="icon"
-                        aria-label="彻底删除"
-                        title="彻底删除"
+                        aria-label="Delete permanently"
+                        title="Delete permanently"
                         disabled={!!pending}
                         onClick={() => setConfirm(p)}
                       >
@@ -332,8 +382,8 @@ function Dashboard({ notify, fail }: StudioActions) {
                     <div className="post-tools">
                       <Link
                         to={edit}
-                        aria-label="编辑文章"
-                        title="编辑文章"
+                        aria-label="Edit post"
+                        title="Edit post"
                         className="icon"
                       >
                         <Pencil />
@@ -341,7 +391,8 @@ function Dashboard({ notify, fail }: StudioActions) {
                       <button
                         className="icon"
                         disabled={!!pending}
-                        aria-label="更多操作"
+                        aria-label="More actions"
+                        title="More actions"
                         aria-expanded={p.id === open}
                         onClick={() => setOpen(p.id === open ? 0 : p.id)}
                       >
@@ -357,11 +408,11 @@ function Dashboard({ notify, fail }: StudioActions) {
                                 onClick={() => setOpen(0)}
                               >
                                 <ArrowUpRight />
-                                查看文章
+                                View post
                               </Link>
                               <button onClick={() => update(p, "draft")}>
                                 <FilePenLine />
-                                转为草稿
+                                Revert to draft
                               </button>
                             </>
                           )}
@@ -370,7 +421,7 @@ function Dashboard({ notify, fail }: StudioActions) {
                             onClick={() => update(p, "trash")}
                           >
                             <Trash2 />
-                            移入回收站
+                            Move to trash
                           </button>
                         </div>
                       )}
@@ -387,35 +438,37 @@ function Dashboard({ notify, fail }: StudioActions) {
       ) : error || !data ? (
         <Loading error={error} retry={retry} />
       ) : !data.items.length ? (
-        <div className="empty">{search ? "没有找到文章" : "暂无文章"}</div>
+        <div className="empty">
+          {search ? "No matching posts" : "No posts yet"}
+        </div>
       ) : (
         hasMore && (
           <button
-            className="secondary more"
+            className="secondary more-posts"
             disabled={loading || !!pending}
             onClick={more}
           >
-            {loading ? "加载中" : "更多文章"}
+            {loading ? "Loading…" : "More posts"}
           </button>
         )
       )}
       {confirm && (
         <Overlay
-          label="删除文章"
+          label="Delete post"
           className="confirm"
           onClose={() => setConfirm(undefined)}
         >
-          <h2>永久删除这篇文章？</h2>
-          <p>{confirm.title}</p>
+          <h2>Permanently delete this post?</h2>
+          <p>“{confirm.title}” will be deleted. This cannot be undone.</p>
           <div>
             <button className="secondary" onClick={() => setConfirm(undefined)}>
-              取消
+              Cancel
             </button>
             <button
               className="primary"
               onClick={() => update(confirm, "remove")}
             >
-              彻底删除
+              Delete permanently
             </button>
           </div>
         </Overlay>
@@ -458,25 +511,28 @@ function Settings({
   return (
     <form className="workspace settings" onSubmit={save}>
       <div className="studio-heading">
-        <h1>站点设置</h1>
+        <div>
+          <p className="studio-label">Editorial studio</p>
+          <h1>Site settings</h1>
+        </div>
         <button className="primary" disabled={busy || !dirty}>
-          保存更改
+          Save changes
         </button>
       </div>
       <label className="field">
-        站点名称
+        Site name
         <input required maxLength={36} {...bind("name")} />
       </label>
       <label className="field">
-        站点简介
+        Tagline
         <input maxLength={180} {...bind("tagline")} />
       </label>
       <label className="field">
-        联系邮箱
+        Contact email
         <input type="email" maxLength={254} {...bind("email")} />
       </label>
       <label className="field">
-        关于页面
+        About page
         <textarea maxLength={50000} rows={11} {...bind("about")} />
       </label>
     </form>
@@ -500,7 +556,7 @@ export default function Studio() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
-  useTitle("管理 · " + (site?.name || "间页"));
+  useTitle("Studio · " + (site?.name || "Verso"));
   function fail(e: unknown) {
     const err = e as { status: number; message: string };
     if (err.status === 401) {
@@ -544,7 +600,7 @@ export default function Studio() {
                 fail={fail}
                 onSave={(s) => {
                   setSite(s);
-                  notify("站点设置已保存");
+                  notify("Settings saved");
                 }}
               />
             </>

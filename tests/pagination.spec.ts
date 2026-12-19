@@ -10,14 +10,17 @@ const test = base.extend<{ batch: Post[] }>({
     await expect(login).toBeOK();
     const posts: Post[] = [];
     try {
-      // 1 篇草稿、10 篇早期文章、11 篇近期文章。前两篇都落在后台第二页。
+      // The draft and the earliest published article both fall on page two of the dashboard.
       for (let i = 0; i < 22; i++) {
         const response = await api.post("/api/admin/posts", {
           data: {
-            title: `分页样本第${i}篇`,
-            category: i <= 10 ? "早期记录" : "近期记录",
+            title: `Journal entry ${i}`,
+            category: i <= 10 ? "Early notes" : "Recent notes",
             status: i === 0 ? "draft" : "published",
-            body: i === 1 ? "巷口的最后一盏灯" : `第 ${i} 篇的正文`,
+            body:
+              i === 1
+                ? "The last lamp at the end of the lane"
+                : `Text for entry ${i}`,
           },
         });
         await expect(response).toBeOK();
@@ -39,19 +42,19 @@ const test = base.extend<{ batch: Post[] }>({
   },
 });
 
-test("首页和归档按分类加载更多，阅读后返回已展开的列表", async ({
+test("Load more filtered entries on the journal and archive, then return from a story", async ({
   page,
   batch,
 }) => {
   const oldest = batch[1];
-  const more = page.getByRole("button", { name: "更多文章" });
+  const more = page.getByRole("button", { name: "More articles" });
   const target = page.getByText(oldest.title, { exact: true });
   for (const path of ["/", "/archive"]) {
     await page.goto(path);
     const titles = page.locator("main h3");
     await expect(titles).toHaveCount(9);
     await expect(target).toHaveCount(0);
-    await page.getByRole("button", { name: "早期记录" }).click();
+    await page.getByRole("button", { name: "Early notes" }).click();
     await expect(titles.first()).toHaveText(batch[10].title);
     await expect(titles).toHaveCount(9);
     await expect(target).toHaveCount(0);
@@ -66,42 +69,44 @@ test("首页和归档按分类加载更多，阅读后返回已展开的列表",
   }
 
   await page.goto("/");
-  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: "搜索文章" }).fill(oldest.body);
+  await dialog
+    .getByRole("textbox", { name: "Search articles" })
+    .fill(oldest.body);
   await dialog.getByText(oldest.title, { exact: true }).click();
   await expect(page.locator("article .prose")).toHaveText(oldest.body);
 });
 
-test("后台可跨页筛选状态和搜索，展开第二页后编辑完整正文", async ({
+test("Filter and search across pages in the dashboard and edit a post on the second page", async ({
   page,
   batch,
 }) => {
   const [draft, oldest] = batch;
   await page.goto("/admin");
   const rows = page.locator("tbody tr");
-  const target = page.getByRole("link", { name: oldest.title });
+  const target = page.getByRole("link", { name: oldest.title, exact: true });
   await expect(rows).toHaveCount(20);
   await expect(target).toHaveCount(0);
-  await page.getByRole("button", { name: /^草稿/ }).click();
+  await page.getByRole("button", { name: /^Drafts/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(draft.title);
-  await page.getByRole("button", { name: /^全部/ }).click();
+  await page.getByRole("button", { name: /^All/ }).click();
   await expect(rows).toHaveCount(20);
-  const search = page.getByRole("searchbox", { name: "搜索文章" });
+  const search = page.getByRole("searchbox", { name: "Search posts" });
   await search.fill(oldest.body);
   await expect(rows).toHaveCount(1);
   await expect(target).toBeVisible();
   await search.clear();
   await expect(rows).toHaveCount(20);
   await expect(target).toHaveCount(0);
-  await page.getByRole("button", { name: "更多文章" }).click();
+  await page.getByRole("button", { name: "More posts" }).click();
   await target.click();
-  const body = page.getByLabel("正文", { exact: true });
+  const body = page.getByLabel("Body", { exact: true });
   await expect(body).toHaveValue(oldest.body);
-  await body.fill("更新后的第二页正文");
-  await page.getByRole("button", { name: "更新" }).click();
-  await expect(page.getByText("文章已更新")).toBeVisible();
+  await body.fill("Revised text from the second page");
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(page.getByText("Post updated")).toBeVisible();
   await page.reload();
-  await expect(body).toHaveValue("更新后的第二页正文");
+  await expect(body).toHaveValue("Revised text from the second page");
 });
