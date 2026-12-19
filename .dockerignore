@@ -1,0 +1,20 @@
+# Only send build inputs to Docker. Exclude local credentials, uploads and databases.
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!backend/
+backend/**
+!backend/*.py
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/seed.json
+!backend/site.json
+**/.env*
+**/.admin.local.txt

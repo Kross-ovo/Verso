@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      try {
+        if (localStorage.getItem("theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+        }
+      } catch {}
+    </script>
+    <meta name="description" content="建筑、设计、摄影与日常随笔" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <link rel="alternate" type="application/rss+xml" href="/feed.xml" />
+    <title>间页</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

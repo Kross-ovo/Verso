@@ -1,0 +1,247 @@
+.reader header,
+.reader .prose,
+.end {
+  max-width: 700px;
+  margin: auto;
+}
+.reader header {
+  padding: 50px 0 42px;
+}
+.reader h1 {
+  font-size: clamp(35px, 3.4vw, 52px);
+  letter-spacing: 0.04em;
+  margin: 16px 0 18px;
+  font-weight: 680;
+  text-wrap: balance;
+}
+.reader header > p {
+  color: var(--muted);
+  font: 450 18px/1.95 var(--serif);
+  overflow-wrap: anywhere;
+}
+.reader .banner {
+  max-width: 1060px;
+  max-height: 66vh;
+  margin: auto auto 54px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.reader .banner > img {
+  width: 100%;
+  max-height: 66vh;
+}
+.prose {
+  font: 450 18px/2.06 var(--serif);
+  color: var(--text);
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+.reader header > :is(h1, p),
+.prose :is(p, h1, h2, h3, h4, h5, h6, th, td),
+.prose li:not(:has(> :is(ul, ol, p, pre, blockquote))) {
+  white-space: pre-wrap;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose blockquote,
+.prose .table-scroll {
+  margin: 0 0 1.4em;
+}
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  color: var(--ink);
+  margin: 2.1em 0 0.95em;
+  letter-spacing: 0.04em;
+  font-weight: 710;
+}
+.prose h1 {
+  font-size: 1.8em;
+}
+.prose h2 {
+  font-size: 1.45em;
+}
+.prose h3 {
+  font-size: 1.2em;
+}
+.prose img {
+  margin: 32px auto;
+  border-radius: 5px;
+}
+.prose strong {
+  font-weight: 760;
+}
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.prose blockquote {
+  color: var(--muted);
+  border-left: 2px solid var(--accent);
+  padding-left: 1.4em;
+}
+.prose hr {
+  margin: 3em auto;
+  width: 20%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.5em;
+}
+.prose code {
+  background: var(--wash);
+  border-radius: 4px;
+  font-size: 0.9em;
+  padding: 0.13em 0.35em;
+  letter-spacing: normal;
+}
+.prose pre {
+  padding: 1em;
+  border-radius: 6px;
+  background: var(--wash);
+  overflow: auto;
+  line-height: 1.6;
+}
+.prose pre code {
+  padding: 0;
+}
+.prose .table-scroll {
+  overflow: auto;
+}
+.prose table {
+  font: 15px/1.6 var(--sans);
+  border-collapse: collapse;
+  width: 100%;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--line);
+  padding: 0.6em 1em;
+}
+.prose th {
+  background: var(--wash);
+}
+.progress {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  z-index: 2;
+}
+.end {
+  margin-top: 54px;
+}
+.end > div,
+.end > a {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.end > div {
+  color: var(--muted);
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.end > div a {
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.end > a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 42px 0 0;
+  gap: 10px;
+}
+.end > a span {
+  font-size: 13px;
+  color: var(--muted);
+  grid-column: 1/-1;
+}
+.end > a h3 {
+  font-size: 25px;
+}
+.end > a:hover,
+.contact a:hover {
+  color: var(--accent);
+}
+.about {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  gap: 8%;
+  align-items: start;
+}
+.about > img {
+  width: 100%;
+  aspect-ratio: 0.73;
+  border-radius: 8px;
+}
+.about > div {
+  min-width: 0;
+}
+.about .prose {
+  font-size: 16px;
+  margin: 28px 0;
+}
+.contact,
+.contact a {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.contact a {
+  font-size: 14px;
+  gap: 9px;
+  color: var(--muted);
+}
+.contact svg.lucide {
+  width: 16px;
+}
+@media (max-width: 680px) {
+  .reader header {
+    padding: 34px 0 24px;
+  }
+  .reader h1 {
+    font-size: 30px;
+    margin: 14px 0;
+  }
+  .reader header > p {
+    font-size: 16px;
+  }
+  .reader .banner {
+    margin-bottom: 30px;
+    border-radius: 5px;
+  }
+  .reader .banner img {
+    min-height: 185px;
+    object-position: 68% center;
+  }
+  .reader .prose {
+    font-size: 17px;
+  }
+  .prose h2 {
+    font-size: 1.3em;
+  }
+  .about {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+  }
+  .about > img {
+    aspect-ratio: 1.9;
+  }
+  .end > a h3 {
+    font-size: 22px;
+  }
+}

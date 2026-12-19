@@ -1,0 +1,166 @@
+import re
+from email.utils import format_datetime
+from html import escape
+from xml.etree.ElementTree import Element, SubElement, tostring
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import TypeAdapter
+from sqlalchemy import select
+from sqlalchemy.orm import Session, defer
+
+from store import Post, PostView, Settings, Site, SiteData, as_utc
+
+PUBLISHED = (
+    select(Post)
+    .where(Post.status == "published")
+    .order_by(Post.published_at.desc(), Post.id.desc())
+)
+PUBLIC_DATA = TypeAdapter(tuple[SiteData, list[PostView]])
+
+
+def initial_data(html: str, site: Site, posts: list[Post]) -> str:
+    # Only pass the same public fields as the API. A literal "<" could end the script tag.
+    data = PUBLIC_DATA.dump_json(PUBLIC_DATA.validate_python((site, posts))).decode()
+    safe = data.replace("<", "\\u003c")
+    tag = f'<script type="application/json" id="journal-data">{safe}</script>'
+    return html.replace("</body>", tag + "</body>", 1)
+
+
+def article(db: Session, slug: str) -> Post | None:
+    if len(slug) > 120 or not re.fullmatch(r"[a-z0-9-]+", slug):
+        return None
+    return db.scalar(PUBLISHED.where(Post.slug == slug))
+
+
+def metadata(html: str, site: Site, post: Post | None, base: str) -> str:
+    title = f"{post.title} · {site.name}" if post else site.name
+    description = (post.excerpt if post else None) or site.tagline
+    values = {
+        "title": title,
+        "description": description,
+        "site_name": site.name,
+        "type": "article" if post else "website",
+    }
+    if post:
+        values["url"] = f"{base}/posts/{post.slug}"
+        if post.cover:
+            values["image"] = base + post.cover if post.cover.startswith("/") else post.cover
+    tags = [
+        f"<title>{escape(title)}</title>",
+        f'<meta name="description" content="{escape(description)}">',
+        *(
+            f'<meta property="og:{key}" content="{escape(value)}">'
+            for key, value in values.items()
+        ),
+    ]
+    html = re.sub(
+        r"<title>.*?</title>|<meta\s+name=['\"]description['\"][^>]*>",
+        "",
+        html,
+        flags=re.I | re.S,
+    )
+    return html.replace("</head>", "\n".join(tags) + "</head>", 1)
+
+
+def public_router(cfg: Settings, database) -> APIRouter:
+    router = APIRouter()
+
+    def base(request: Request):
+        return cfg.site_url or str(request.base_url).rstrip("/")
+
+    @router.get("/api/site", response_model=SiteData)
+    def site(db: Session = Depends(database)):
+        return db.get(Site, 1)
+
+    @router.get("/api/posts", response_model=list[PostView])
+    def posts(db: Session = Depends(database)):
+        return db.scalars(PUBLISHED).all()
+
+    @router.get("/api/posts/{slug}", response_model=PostView)
+    def one_post(slug: str, db: Session = Depends(database)):
+        post = article(db, slug)
+        if not post:
+            raise HTTPException(404, "文章不存在")
+        return post
+
+    @router.get("/feed.xml")
+    def feed(request: Request, db: Session = Depends(database)):
+        origin = base(request)
+        site = db.get(Site, 1)
+        root = Element("rss", version="2.0")
+        channel = SubElement(root, "channel")
+        SubElement(channel, "title").text = site.name
+        SubElement(channel, "link").text = origin + "/"
+        SubElement(channel, "description").text = site.tagline or site.name
+        SubElement(channel, "language").text = "zh-CN"
+        for post in db.scalars(PUBLISHED.options(defer(Post.body)).limit(30)):
+            url = f"{origin}/posts/{post.slug}"
+            item = SubElement(channel, "item")
+            SubElement(item, "title").text = post.title
+            SubElement(item, "link").text = url
+            SubElement(item, "guid").text = url
+            SubElement(item, "category").text = post.category
+            SubElement(item, "pubDate").text = format_datetime(
+                as_utc(post.published_at), usegmt=True
+            )
+            SubElement(item, "description").text = escape(post.excerpt)
+        return Response(
+            tostring(root, encoding="utf-8", xml_declaration=True),
+            media_type="application/rss+xml",
+        )
+
+    @router.get("/sitemap.xml")
+    def sitemap(request: Request, db: Session = Depends(database)):
+        origin = base(request)
+        root = Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+        for path in ("/", "/archive", "/about"):
+            SubElement(SubElement(root, "url"), "loc").text = origin + path
+        for slug, updated in db.execute(
+            PUBLISHED.with_only_columns(Post.slug, Post.updated_at)
+        ):
+            item = SubElement(root, "url")
+            SubElement(item, "loc").text = f"{origin}/posts/{slug}"
+            SubElement(item, "lastmod").text = as_utc(updated).date().isoformat()
+        return Response(
+            tostring(root, encoding="utf-8", xml_declaration=True), media_type="application/xml"
+        )
+
+    @router.get("/{path:path}")
+    def page(path: str, request: Request, db: Session = Depends(database)):
+        if path.split("/", 1)[0] == "api":
+            raise HTTPException(404, "接口不存在")
+        index = cfg.dist / "index.html"
+        if not index.is_file():
+            raise HTTPException(404, "前端尚未构建")
+        if (
+            path
+            and path != "index.html"
+            and "/" not in path
+            and "\\" not in path
+            and ":" not in path
+        ):
+            file = cfg.dist / path
+            if file.is_file() and file.resolve().parent == cfg.dist.resolve():
+                return FileResponse(file)
+        html = index.read_text(encoding="utf-8")
+        if path.split("/", 1)[0] == "admin":
+            return HTMLResponse(
+                html, headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-store"}
+            )
+        site = db.get(Site, 1)
+        published = list(db.scalars(PUBLISHED))
+        post = None
+        code = 200 if path.rstrip("/") in ("", "index.html", "archive", "about") else 404
+        if path.startswith("posts/"):
+            slug = path.removeprefix("posts/").rstrip("/")
+            post = next((p for p in published if p.slug == slug), None)
+            code = 200 if post else 404
+        html = metadata(html, site, post, base(request))
+        hero = post or (next((p for p in published if p.featured), None) if not path else None)
+        if hero and hero.cover:
+            preload = f'<link rel="preload" as="image" href="{escape(hero.cover)}">'
+            html = html.replace("</head>", preload + "</head>", 1)
+        return HTMLResponse(initial_data(html, site, published), status_code=code)
+
+    return router

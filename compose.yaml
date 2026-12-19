@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    image: verso:${VERSO_TAG:-local}
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL in .env before deployment}"
+      ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
+      SITE_URL: "${SITE_URL:-}"
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - data:/app/data
+      - uploads:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          from urllib.request import urlopen
+          urlopen("http://127.0.0.1:8000/api/site", timeout=4).close()
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+volumes:
+  data:
+  uploads:
