@@ -31,6 +31,39 @@ update_source() {
     printf 'Verso · main · %s\n' "$(git rev-parse --short HEAD)"
 }
 
+prepare_uploads() {
+    local current=$1 ready volumes
+    local -a helper=(docker run --rm --network none --mount "type=bind,src=$PWD/uploads,dst=/app/uploads")
+    local -a legacy=()
+    ready=$(git rev-parse --git-path verso-uploads-ready)
+    [[ ! -L uploads ]] || die 'uploads 不能是符号链接。'
+    if [[ ! -e uploads ]]; then
+        [[ ! -e $ready ]] || die '已部署的 uploads 目录缺失，请先恢复上传文件。'
+        mkdir -m 0750 uploads
+        # Keep the deployer as owner. Only the new directory needs the app group.
+        "${helper[@]}" --user 0:0 verso:local sh -ec \
+            'chgrp 10001 /app/uploads && chmod 2770 /app/uploads'
+    fi
+    [[ -d uploads ]] || die 'uploads 必须是目录。'
+
+    # Keep the old volume intact. Never reimport deleted images on future updates.
+    if [[ ! -e $ready ]]; then
+        volumes=$(docker volume ls -q --filter name=verso_uploads)
+        if grep -Fxq verso_uploads <<<"$volumes"; then
+            legacy=(--mount type=volume,src=verso_uploads,dst=/legacy,readonly,volume-nocopy)
+            # Pause the old writer only after the image has been built.
+            if [[ -n $current ]]; then docker stop "$current" >/dev/null; fi
+        fi
+    fi
+    if ! "${helper[@]}" "${legacy[@]}" verso:local python backend/prepare_uploads.py \
+        || ! touch "$ready"; then
+        if [[ ${#legacy[@]} -gt 0 && -n $current ]]; then
+            docker start "$current" >/dev/null || die '启动旧容器失败，请检查容器状态。'
+        fi
+        die '上传目录检查或迁移失败。请检查 uploads 的权限和文件冲突。'
+    fi
+}
+
 main() {
     local script current previous=''
     script=$(readlink -f -- "${BASH_SOURCE[0]}")
@@ -58,6 +91,7 @@ main() {
 
     # Build while the previous application is still serving requests.
     compose build app
+    prepare_uploads "$current"
     if ! compose up -d --no-build --wait --wait-timeout 100 app; then
         if [[ -n $previous ]]; then
             echo '新版本启动失败，尝试恢复上一次运行的镜像。' >&2

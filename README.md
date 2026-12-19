@@ -41,7 +41,15 @@ docker run --rm -it --network none --user "$(id -u):$(id -g)" \
 ./deploy.sh
 ```
 
-Compose stores uploads and optional SQLite data in the `verso_uploads` and `verso_data` volumes. Back up the database, uploaded files and `.env` before updating. Back up external PostgreSQL separately. Avoid `docker compose down -v` as it removes volumes.
+### Uploaded images
+
+Compose mounts `./uploads/` from the server checkout at `/app/uploads/`. With the example installation this is `/opt/verso/uploads/`. An image at `/uploads/example.webp` is served from `/opt/verso/uploads/example.webp`. Only put public files here. Git and the Docker build exclude this directory. The sample photographs remain in `public/photos/`.
+
+On first deployment, `./deploy.sh` creates the directory with the deployer as owner, group 10001 and mode 2770. Existing directories keep their permissions. The app user (UID and GID 10001) must be able to read and write there. Each deployment checks access before starting the replacement container.
+
+When upgrading from the old `verso_uploads` volume, the script briefly stops the previous app after building the new image, copies the files from a read-only mount and checks their contents. It skips identical files. If files with the same name differ, it stops the upgrade and restarts the previous container. Back up both copies, resolve the conflict and run `./deploy.sh` again. The old volume stays intact. A local marker in `.git/verso-uploads-ready` prevents later deployments from importing deleted files again.
+
+Back up `uploads/`, the database and `.env` separately from the code before updating or replacing the checkout. The old volume receives no new uploads. PostgreSQL remains external. Optional SQLite data lives in the `verso_data` volume. Avoid `docker compose down -v` as it removes managed volumes.
 
 Use HTTPS at the reverse proxy, preserve the Host header and set `SITE_URL` to the full public origin. Proxy requests to the local application port and keep the project directory private. Inspect status and logs with `docker compose -p verso ps` and `docker compose -p verso logs --tail 100 app`.
 
@@ -65,7 +73,7 @@ On first launch, Verso creates its tables and loads site details and nine fictio
 - After signing in, filter `GET /api/admin/posts` with `status` and `q`. The default `all` excludes trash. `GET /api/admin/posts/{id}` returns a complete editable post.
 - Both listings return `items`, `total`, `page` and `page_size`. Page numbers start at one and each page allows up to 100 posts.
 - The illustrations and generated line patterns live in `src/Print.tsx`. The nine optional images in `public/photos/` were created with ImageGen. See the [artwork notes](docs/art-direction.md). Fontsource supplies self-hosted Newsreader and Inter.
-- Uploads go to `uploads/` by default. Override with `UPLOAD_DIR`. Static JPEG, PNG, WebP and AVIF images up to 10 MiB and 32 megapixels are re-encoded as WebP. Anyone with an uploaded image URL can view it, even when the post is a draft. Deleting a post keeps images that may be used elsewhere.
+- Outside Docker, uploads go to `uploads/` by default and `UPLOAD_DIR` overrides the path. Static JPEG, PNG, WebP and AVIF images up to 10 MiB and 32 megapixels are re-encoded as WebP. Anyone with an uploaded image URL can view it, even when the post is a draft. Deleting a post keeps images that may be used elsewhere.
 - Keep protected backups of the database, uploads and configuration. Rebuild `dist/` as needed.
 
 ## Local development
