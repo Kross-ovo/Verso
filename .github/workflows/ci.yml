@@ -58,12 +58,40 @@ jobs:
           cd "$RUNNER_TEMP/verso"
           if ./deploy.sh; then exit 1; fi
           printf 'DATABASE_URL=sqlite:////app/data/journal.db\n' > .env
+          # Recreate the old named mount using the same unprivileged app image.
+          docker compose -p verso build app
+          docker compose -p verso -f - up -d --pull never <<'LEGACY'
+          services:
+            app:
+              image: verso:local
+              command: ["sleep", "infinity"]
+              volumes: ["uploads:/app/uploads"]
+          volumes:
+            uploads:
+          LEGACY
+          legacy=0123456789abcdef0123456789abcdef.webp
+          app() { docker compose -p verso exec -T app "$@"; }
+          app cp /app/dist/photos/chair.webp "/app/uploads/$legacy"
+
           ./deploy.sh
           curl -fsS http://127.0.0.1:8000/api/site
           curl -fsS http://127.0.0.1:8000/ -o /dev/null
-          docker compose -p verso exec -T app touch /app/uploads/persistent
+          mount_type=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/uploads"}}{{.Type}}{{end}}{{end}}' "$(docker compose -p verso ps -q app)")
+          test "$mount_type" = bind
+          cmp "uploads/$legacy" public/photos/chair.webp
+          curl -fsS "http://127.0.0.1:8000/uploads/$legacy" | cmp - public/photos/chair.webp
+          cp public/photos/ridge.webp uploads/host.webp
+          app cp /app/uploads/host.webp /app/uploads/persistent.webp
+          cmp uploads/persistent.webp public/photos/ridge.webp
+          unlink "uploads/$legacy"
+          test -z "$(git status --porcelain)"
+
           git -C "$GITHUB_WORKSPACE" -c user.name=CI -c user.email=ci@example.org commit --allow-empty -m update
           git -C "$GITHUB_WORKSPACE" push "$RUNNER_TEMP/origin.git" HEAD:refs/heads/main
           ./deploy.sh
           test "$(git rev-parse HEAD)" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
-          docker compose -p verso exec -T app test -f /app/uploads/persistent
+          test ! -e "uploads/$legacy"
+          app cat /app/uploads/persistent.webp | cmp - public/photos/ridge.webp
+          docker volume inspect verso_uploads >/dev/null
+          docker run --rm --network none --pull never -v verso_uploads:/old:ro verso:local cat "/old/$legacy" | cmp - public/photos/chair.webp
+          test -z "$(git status --porcelain)"

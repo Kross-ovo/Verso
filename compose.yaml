@@ -14,7 +14,11 @@ services:
       UPLOAD_DIR: /app/uploads
     volumes:
       - data:/app/data
-      - uploads:/app/uploads
+      - type: bind
+        source: ./uploads
+        target: /app/uploads
+        bind:
+          create_host_path: false
     healthcheck:
       test:
         - CMD
@@ -30,4 +34,3 @@ services:
 
 volumes:
   data:
-  uploads:
