@@ -65,13 +65,15 @@ export async function api<T>(
       body: multipart ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("网络连接中断", 0);
+    throw new ApiError("Connection lost. Please try again.", 0);
   }
   if (response.status === 204) return undefined as T;
   const result = await response.json().catch(() => null);
   if (!response.ok || !result)
     throw new ApiError(
-      typeof result?.detail === "string" ? result.detail : "暂时无法连接服务器",
+      typeof result?.detail === "string"
+        ? result.detail
+        : "Unable to reach the server. Please try again.",
       response.status,
     );
   return result;
@@ -88,9 +90,22 @@ export const date = (iso: string | null) =>
         })
         .replaceAll("-", ".")
     : "";
+const formatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Shanghai",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+export const issueDate = (iso: string) => formatter.format(new Date(iso));
 export const two = (n: number) => String(n).padStart(2, "0");
-export const readTime = (body: string) =>
-  Math.max(1, Math.ceil(body.replace(/\s+/g, "").length / 350)) + " 分钟阅读";
+export function readTime(body: string) {
+  const words =
+    body.match(/[A-Za-z0-9À-ÖØ-öø-ÿ]+(?:['’-][A-Za-z0-9À-ÖØ-öø-ÿ]+)*/g)
+      ?.length ?? 0;
+  const han = body.match(/[\u3400-\u4dbf\u4e00-\u9fff]/g)?.length ?? 0;
+  const minutes = Math.ceil((words * 350 + han * 220) / (220 * 350));
+  return Math.max(1, minutes) + " min read";
+}
 export const postLink = (p: Pick<Post, "slug">) => "/posts/" + p.slug;
 
 export function preference(key: string, value?: string) {

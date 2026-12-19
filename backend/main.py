@@ -19,27 +19,30 @@ def error(status: int, message: str):
 
 async def validation_error(request: Request, exc: RequestValidationError):
     messages = {
-        "page": "页码需为正整数",
-        "page_size": "每页文章数需为 1 至 100",
-        "q": "搜索内容无效或超过 500 个字符",
-        "status": "无效的文章状态",
-        "username": "请填写账号",
-        "password": "请填写密码",
-        "title": "标题需为 1 至 180 个字符",
-        "body": "正文不能超过 50 万个字符",
-        "slug": "链接只支持小写字母、数字和连接符，最长 120 个字符",
-        "cover": "无效的封面地址",
-        "category": "分类需为 1 至 36 个字符",
-        "excerpt": "摘要不能超过 600 个字符",
-        "version": "缺少文章版本，请刷新后重试",
-        "published_at": "发布日期无效",
-        "name": "站点名称需为 1 至 36 个字符",
-        "tagline": "简介不能超过 180 个字符",
-        "about": "关于页面不能超过 5 万个字符",
-        "email": "邮箱地址格式不正确",
+        "page": "Enter a positive page number.",
+        "page_size": "Choose between 1 and 100 posts per page.",
+        "q": "Enter a valid search of up to 500 characters.",
+        "status": "Choose a valid post status.",
+        "username": "Enter your username.",
+        "password": "Enter your password.",
+        "title": "Use 1 to 180 characters for the title.",
+        "body": "Use up to 500,000 characters for the post.",
+        "slug": "Use up to 120 lowercase letters, numbers and hyphens for the slug.",
+        "cover": "Enter a valid cover image URL.",
+        "category": "Use 1 to 36 characters for the category.",
+        "excerpt": "Use up to 600 characters for the excerpt.",
+        "version": "Missing post version. Refresh and try again.",
+        "published_at": "Enter a valid publication date.",
+        "name": "Use 1 to 36 characters for the site name.",
+        "tagline": "Use up to 180 characters for the tagline.",
+        "about": "Use up to 50,000 characters for the About page.",
+        "email": "Enter a valid email address.",
     }
     location = exc.errors()[0]["loc"]
-    return error(422, messages.get(location[-1] if location else None, "提交的内容有误"))
+    return error(
+        422,
+        messages.get(location[-1] if location else None, "Check your entries and try again."),
+    )
 
 
 def create_app(config: Settings | None = None):
@@ -77,15 +80,17 @@ def create_app(config: Settings | None = None):
             if (origin and origin != expected) or (
                 source and source not in ("same-origin", "none")
             ):
-                return error(403, "请求来源无效")
+                return error(403, "Invalid request origin.")
             if request.method in {"POST", "PUT"}:
                 length = request.headers.get("content-length", "")
                 if not length.isdecimal():
-                    return error(411, "缺少请求长度")
+                    return error(411, "Missing content length.")
                 upload = path.rstrip("/") == "/api/admin/upload"
                 limit = MAX_FILE + 65536 if upload else 3 * 1024 * 1024
                 if int(length) > limit:
-                    return error(413, "图片大小需在 10 MB 以内" if upload else "内容过长")
+                    if upload:
+                        return error(413, "Choose an image up to 10 MB.")
+                    return error(413, "The request is too large.")
         response = await call_next(request)
         if private:
             response.headers["Cache-Control"] = "no-store"

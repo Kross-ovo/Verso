@@ -73,7 +73,7 @@ export function CategoryInput({ choices, value, disabled, onChange }: Props) {
 
   return (
     <div className="field category">
-      <label htmlFor={id}>分类</label>
+      <label htmlFor={id}>Category</label>
       <div className="category-control">
         <input
           id={id}
@@ -128,7 +128,7 @@ export function CategoryInput({ choices, value, disabled, onChange }: Props) {
         <button
           type="button"
           className="category-toggle"
-          aria-label="切换选项"
+          aria-label="Toggle options"
           tabIndex={-1}
           disabled={disabled}
           onMouseDown={(e) => e.preventDefault()}
@@ -140,7 +140,12 @@ export function CategoryInput({ choices, value, disabled, onChange }: Props) {
           <ChevronDown />
         </button>
         {open && (
-          <ul id={listId} ref={menu} role="listbox" aria-label="文章分类">
+          <ul
+            id={listId}
+            ref={menu}
+            role="listbox"
+            aria-label="Existing categories"
+          >
             {options.map((choice, i) => {
               const isNew = adding && choice === name;
               const selected = !isNew && choice === value;

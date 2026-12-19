@@ -5,25 +5,26 @@
   margin: auto;
 }
 .reader header {
-  padding: 50px 0 42px;
+  padding: 64px 0 42px;
 }
 .reader h1 {
-  font-size: clamp(35px, 3.4vw, 52px);
-  letter-spacing: 0.04em;
-  margin: 16px 0 18px;
-  font-weight: 680;
+  font-size: clamp(45px, 5.2vw, 72px);
+  letter-spacing: -0.04em;
+  margin: 22px 0 16px;
+  font-weight: 430;
+  line-height: 1.03;
   text-wrap: balance;
 }
 .reader header > p {
   color: var(--muted);
-  font: 450 18px/1.95 var(--serif);
+  font: 400 18px/1.6 var(--sans);
   overflow-wrap: anywhere;
 }
 .reader .banner {
   max-width: 1060px;
   max-height: 66vh;
   margin: auto auto 54px;
-  border-radius: 8px;
+
   overflow: hidden;
 }
 .reader .banner > img {
@@ -31,9 +32,9 @@
   max-height: 66vh;
 }
 .prose {
-  font: 450 18px/2.06 var(--serif);
+  font: 400 21px/1.68 var(--serif);
   color: var(--text);
-  letter-spacing: 0.02em;
+
   overflow-wrap: anywhere;
 }
 .reader header > :is(h1, p),
@@ -55,8 +56,8 @@
 .prose h4 {
   color: var(--ink);
   margin: 2.1em 0 0.95em;
-  letter-spacing: 0.04em;
-  font-weight: 710;
+  letter-spacing: -0.04em;
+  font-weight: 490;
 }
 .prose h1 {
   font-size: 1.8em;
@@ -69,10 +70,9 @@
 }
 .prose img {
   margin: 32px auto;
-  border-radius: 5px;
 }
 .prose strong {
-  font-weight: 760;
+  font-weight: 630;
 }
 .prose a {
   color: var(--accent);
@@ -176,20 +176,17 @@
 }
 .about {
   display: grid;
-  grid-template-columns: 38% 1fr;
+  width: min(100%, 1120px);
+  grid-template-columns: 46% 1fr;
   gap: 8%;
   align-items: start;
 }
-.about > img {
-  width: 100%;
-  aspect-ratio: 0.73;
-  border-radius: 8px;
-}
+
 .about > div {
   min-width: 0;
 }
 .about .prose {
-  font-size: 16px;
+  font-size: 20px;
   margin: 28px 0;
 }
 .contact,
@@ -213,7 +210,7 @@
     padding: 34px 0 24px;
   }
   .reader h1 {
-    font-size: 30px;
+    font-size: clamp(39px, 10vw, 50px);
     margin: 14px 0;
   }
   .reader header > p {
@@ -221,14 +218,13 @@
   }
   .reader .banner {
     margin-bottom: 30px;
-    border-radius: 5px;
   }
   .reader .banner img {
     min-height: 185px;
     object-position: 68% center;
   }
   .reader .prose {
-    font-size: 17px;
+    font-size: 19px;
   }
   .prose h2 {
     font-size: 1.3em;
@@ -238,10 +234,19 @@
     flex-direction: column;
     gap: 34px;
   }
-  .about > img {
-    aspect-ratio: 1.9;
-  }
+
   .end > a h3 {
     font-size: 22px;
   }
+}
+
+.reader header + .prose {
+  border-top: 1px solid var(--line);
+  padding-top: 1.8em;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.reader .banner .plate {
+  aspect-ratio: 2.4;
 }

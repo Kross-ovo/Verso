@@ -31,7 +31,7 @@ import { useGuard } from "./useGuard";
 
 const blank: Article = {
   title: "",
-  category: "随笔",
+  category: "Essays",
   body: "",
   cover: "",
   slug: "",
@@ -42,13 +42,13 @@ const blank: Article = {
 };
 const accept = "image/jpeg,image/webp,image/png,image/avif";
 const commands = [
-  ["二级标题", Heading2, "## ", ""],
-  ["粗体", Bold, "**", "**"],
-  ["斜体", Italic, "*", "*"],
-  ["引用", Quote, "> ", ""],
-  ["列表", List, "- ", ""],
-  ["代码", Braces, "`", "`"],
-  ["链接", Link2, "[", "](https://)"],
+  ["Heading 2", Heading2, "## ", ""],
+  ["Bold", Bold, "**", "**"],
+  ["Italic", Italic, "*", "*"],
+  ["Block quote", Quote, "> ", ""],
+  ["List", List, "- ", ""],
+  ["Inline code", Braces, "`", "`"],
+  ["Link", Link2, "[", "](https://)"],
 ] as const;
 
 export default function Editor(props: StudioActions) {
@@ -108,7 +108,7 @@ function Write({
   }
   const allowNavigation = useGuard(dirty || busy || uploading, clearBackup);
   const published = saved?.status === "published";
-  const count = form.body.replace(/\s/g, "").length;
+  const count = form.body.match(/\S+/g)?.length ?? 0;
   function edit(data: Partial<Article>) {
     setForm((prev) => ({ ...prev, ...data }));
   }
@@ -123,10 +123,11 @@ function Write({
 
   async function save(status: "draft" | "published") {
     if (busy || uploading) return;
-    if (!form.title.trim()) return notify("请填写标题");
-    if (!form.category.trim()) return notify("请填写分类");
+    if (!form.title.trim()) return notify("Enter a title.");
+    if (!form.category.trim())
+      return notify("Choose a category or type a new one.");
     if (status === "published" && !form.body.trim())
-      return notify("请填写正文");
+      return notify("Write the post before publishing.");
     setBusy(true);
     try {
       const result = await api<Post>(
@@ -146,10 +147,10 @@ function Write({
       if (!saved) navigate("/admin/edit/" + result.id, { replace: true });
       notify(
         status === "draft"
-          ? "草稿已保存"
+          ? "Draft saved"
           : published
-            ? "文章已更新"
-            : "文章已发布",
+            ? "Post updated"
+            : "Post published",
       );
     } catch (e) {
       fail(e);
@@ -191,7 +192,8 @@ function Write({
   }
   async function upload(file: File, cover: boolean) {
     if (uploading) return;
-    if (file.size > 10 * 1024 * 1024) return notify("图片大小需在 10 MB 以内");
+    if (file.size > 10 * 1024 * 1024)
+      return notify("Choose an image up to 10 MB.");
     setUploading(true);
     const data = new FormData();
     data.set("file", file);
@@ -214,29 +216,31 @@ function Write({
     <div className="editor">
       <div className="bar">
         <div className="edit-bar wrap">
-          <Link to="/admin" aria-label="文章管理">
+          <Link to="/admin" aria-label="Back to posts">
             <ArrowLeft />
-            <span>文章管理</span>
+            <span>Back to posts</span>
           </Link>
           <span className="divider" />
-          <span className="save-state">
+          <span className="save-state" aria-live="polite">
             {uploading
-              ? "正在上传"
+              ? "Uploading…"
               : busy
-                ? "保存中"
+                ? "Saving…"
                 : dirty
-                  ? "未保存"
+                  ? "Unsaved"
                   : published
-                    ? "已发布"
+                    ? "Published"
                     : saved
-                      ? "草稿"
-                      : "新文章"}
+                      ? "Draft"
+                      : "New post"}
           </span>
           <div className="editing-actions">
             {!preview && (
               <button
                 className="icon panel-button"
-                aria-label="文章设置"
+                aria-label="Post settings"
+                aria-controls="post-settings"
+                aria-expanded={panel}
                 onClick={() => setPanel(!panel)}
               >
                 <SlidersHorizontal />
@@ -250,10 +254,10 @@ function Write({
                 setPanel(false);
                 window.scrollTo(0, 0);
               }}
-              aria-label={preview ? "编辑" : "预览"}
+              aria-label={preview ? "Edit" : "Preview"}
             >
               {preview ? <FilePenLine /> : <Eye />}
-              <span>{preview ? "编辑" : "预览"}</span>
+              <span>{preview ? "Edit" : "Preview"}</span>
             </button>
             {!published && (
               <button
@@ -261,7 +265,7 @@ function Write({
                 onClick={() => save("draft")}
                 disabled={busy || uploading}
               >
-                保存草稿
+                Save draft
               </button>
             )}
             <button
@@ -269,7 +273,7 @@ function Write({
               onClick={() => save("published")}
               disabled={busy || uploading || (published && !dirty)}
             >
-              {published ? "更新" : "发布"}
+              {published ? "Update" : "Publish"}
             </button>
           </div>
         </div>
@@ -289,8 +293,8 @@ function Write({
             <textarea
               className="edit-title"
               rows={1}
-              aria-label="标题"
-              placeholder="标题"
+              aria-label="Title"
+              placeholder="Post title"
               maxLength={180}
               value={form.title}
               onChange={(e) =>
@@ -314,8 +318,8 @@ function Write({
               ))}
               <button
                 className="icon"
-                title="插入图片"
-                aria-label="插入图片"
+                title="Insert image"
+                aria-label="Insert image"
                 disabled={busy || uploading}
                 onClick={() => inlineFile.current?.click()}
               >
@@ -332,8 +336,8 @@ function Write({
             <textarea
               ref={body}
               className="edit-body"
-              aria-label="正文"
-              placeholder="正文"
+              aria-label="Body"
+              placeholder="Write in Markdown…"
               value={form.body}
               readOnly={busy}
               maxLength={500000}
@@ -347,35 +351,39 @@ function Write({
               }}
             />
             <div className="word-count">
-              {count} 字<span>·</span>
+              {count.toLocaleString("en")} {count === 1 ? "word" : "words"}
+              <span>·</span>
               {readTime(form.body)}
             </div>
           </div>
           {panel && (
             <button
-              aria-label="关闭侧栏"
+              aria-label="Close sidebar"
               className="shade"
               onClick={() => setPanel(false)}
             />
           )}
-          <aside className={"post-settings" + (panel ? " expanded" : "")}>
+          <aside
+            id="post-settings"
+            className={"post-settings" + (panel ? " expanded" : "")}
+          >
             <div className="panel-head">
-              文章设置
+              Post settings
               <button
                 className="icon"
-                aria-label="关闭设置"
+                aria-label="Close settings"
                 onClick={() => setPanel(false)}
               >
                 <X />
               </button>
             </div>
             <div className="field">
-              封面
+              Cover
               <div className="cover-box">
                 <button
                   className="upload"
                   disabled={busy || uploading}
-                  aria-label={form.cover ? "更换封面" : "上传封面"}
+                  aria-label={form.cover ? "Change cover" : "Upload cover"}
                   onClick={() => coverFile.current?.click()}
                 >
                   {form.cover ? (
@@ -383,7 +391,7 @@ function Write({
                   ) : (
                     <>
                       <ImagePlus />
-                      上传封面
+                      Upload cover
                     </>
                   )}
                 </button>
@@ -391,8 +399,8 @@ function Write({
                   <button
                     className="icon clear"
                     disabled={busy}
-                    title="移除封面"
-                    aria-label="移除封面"
+                    title="Remove cover"
+                    aria-label="Remove cover"
                     onClick={() => edit({ cover: "" })}
                   >
                     <X />
@@ -418,7 +426,7 @@ function Write({
               onChange={(category) => edit({ category })}
             />
             <label className="field">
-              摘要
+              Excerpt
               <textarea
                 rows={4}
                 maxLength={600}
@@ -428,16 +436,17 @@ function Write({
               />
             </label>
             <label className="field">
-              文章链接
+              Slug
               <input
                 maxLength={120}
+                placeholder="auto-generated"
                 value={form.slug}
                 readOnly={busy}
                 onChange={(e) => edit({ slug: e.target.value })}
               />
             </label>
             <label className="switch">
-              首页精选
+              Feature on homepage
               <input
                 type="checkbox"
                 checked={form.featured}

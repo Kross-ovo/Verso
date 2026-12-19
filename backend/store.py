@@ -105,7 +105,7 @@ class StoredData(BaseModel):
         if isinstance(value, str) and re.search(
             r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", value
         ):
-            raise ValueError("无效的控制字符")
+            raise ValueError("The text contains an invalid control character.")
         return value
 
 
@@ -122,7 +122,7 @@ class PostFields(StoredData):
     slug: str = Field(default="", max_length=120, pattern=r"^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$")
     excerpt: str = Field(default="", max_length=600)
     cover: str = Field(default="", max_length=2048)
-    category: str = Field(default="随笔", min_length=1, max_length=36)
+    category: str = Field(default="Essays", min_length=1, max_length=36)
     featured: bool = False
     status: Literal["draft", "published", "trash"] = "draft"
     published_at: datetime | None = None
@@ -146,7 +146,7 @@ class PostFields(StoredData):
             and "\\" not in value
         ):
             return value
-        raise ValueError("无效的封面地址")
+        raise ValueError("Enter a valid cover image URL.")
 
     @field_validator("published_at")
     @classmethod
@@ -189,5 +189,5 @@ def initialize(engine: Engine, seed: Path) -> None:
             posts = TypeAdapter(list[PostData]).validate_json((seed / "seed.json").read_bytes())
             for post in posts:
                 if not post.slug or not post.published_at:
-                    raise ValueError("初始文章缺少链接或发布日期")
+                    raise ValueError("Each sample post needs a slug and a publication date.")
                 session.add(Post(**post.model_dump(), updated_at=post.published_at))

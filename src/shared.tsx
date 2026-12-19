@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { LoaderCircle, Moon, Sun, X } from "lucide-react";
-import { date, preference, readTime, type Article } from "./model";
+import { LoaderCircle, X } from "lucide-react";
+import { issueDate, preference, readTime, type Article } from "./model";
 
 export function Brand({ name }: { name: string }) {
   return (
     <Link className="brand" to="/">
-      <img width="34" height="30" alt="" src="/mark.svg" />
+      <img width="48" height="44" alt="" src="/mark.svg?v=2" />
       <span>{name}</span>
     </Link>
   );
@@ -15,7 +15,7 @@ export function Theme() {
   const [dark, setDark] = useState(
     document.documentElement.dataset.theme === "dark",
   );
-  const label = dark ? "浅色模式" : "深色模式";
+  const label = dark ? "Light mode" : "Dark mode";
   return (
     <button
       type="button"
@@ -29,7 +29,17 @@ export function Theme() {
         preference("theme", theme);
       }}
     >
-      {dark ? <Sun /> : <Moon />}
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+        />
+        <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
+      </svg>
     </button>
   );
 }
@@ -86,7 +96,7 @@ export function Notice({
   return (
     <div className="notice" role="status">
       {message}
-      <button className="icon" aria-label="关闭" onClick={onClose}>
+      <button className="icon" aria-label="Close" onClick={onClose}>
         <X />
       </button>
     </div>
@@ -105,11 +115,11 @@ export function Loading({
         <>
           {error.message}
           <button className="secondary" onClick={retry}>
-            重试
+            Retry
           </button>
         </>
       ) : (
-        <LoaderCircle className="spin" aria-label="加载中" />
+        <LoaderCircle className="spin" aria-label="Loading" />
       )}
     </div>
   );
@@ -118,9 +128,11 @@ export function Loading({
 export function Cover({
   src,
   eager = false,
+  fallback,
 }: {
   src: string;
   eager?: boolean;
+  fallback?: ReactNode;
 }) {
   const [broken, setBroken] = useState("");
   return src && broken !== src ? (
@@ -132,9 +144,11 @@ export function Cover({
       onError={() => setBroken(src)}
     />
   ) : (
-    <div className="no-photo">
-      <img src="/mark.svg" alt="" />
-    </div>
+    (fallback ?? (
+      <div className="no-photo">
+        <img src="/mark.svg?v=2" alt="" />
+      </div>
+    ))
   );
 }
 
@@ -154,10 +168,10 @@ export function Meta({ p, short = false }: MetaProps) {
     <div className="meta">
       <span>{p.category}</span>
       {p.published_at && (
-        <time dateTime={p.published_at}>{date(p.published_at)}</time>
+        <time dateTime={p.published_at}>{issueDate(p.published_at)}</time>
       )}
       {!short && "body" in p && <span>{readTime(p.body)}</span>}
-      {!short && "read_minutes" in p && <span>{p.read_minutes} 分钟阅读</span>}
+      {!short && "read_minutes" in p && <span>{p.read_minutes} min read</span>}
     </div>
   );
 }

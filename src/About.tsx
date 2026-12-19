@@ -1,13 +1,16 @@
 import { Rss, Mail } from "lucide-react";
 import { type Site } from "./model";
+import { Print } from "./Print";
 import { Markdown } from "./ArticleView";
 
 export default function About({ site }: { site: Site }) {
   return (
     <div className="narrow about">
-      <img src="/photos/stairs.webp" alt="曲线形的白色旋梯" />
+      <Print index={1} />
       <div>
-        <h1>关于{site.name}</h1>
+        <h1>
+          About <em>{site.name}</em>
+        </h1>
         <Markdown text={site.about} />
         <div className="contact">
           {site.email && (
@@ -18,7 +21,7 @@ export default function About({ site }: { site: Site }) {
           )}
           <a href="/feed.xml">
             <Rss />
-            RSS 订阅
+            RSS feed
           </a>
         </div>
       </div>

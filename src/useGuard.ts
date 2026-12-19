@@ -7,7 +7,7 @@ export function useGuard(dirty: boolean, onDiscard?: () => void) {
   active.current = dirty;
   useBlocker(() => {
     if (!active.current) return false;
-    if (!window.confirm("放弃未保存的更改？")) return true;
+    if (!window.confirm("Discard unsaved changes?")) return true;
     onDiscard?.();
     return false;
   });

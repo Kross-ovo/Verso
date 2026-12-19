@@ -1,12 +1,12 @@
-# 间页的图像
+# Verso artwork
 
-用内置 imagegen 生成，转为 WebP 存放在 `public/photos/`，浏览时无需外部图片服务。以下为生成时的原始提示词。
+The journal uses original line drawings and print textures in `src/Print.tsx`. These work independently of article photography. The optional sample photographs in `public/photos/` were generated with ImageGen and converted to WebP using the following prompts.
 
 ## concrete.webp
 
 A breathtaking, perfectly composed ultra-wide 2.8:1 panoramic fine art architectural film photograph for a high-end Japanese architecture magazine, full bleed, no typography. Seen from inside a vast shadowy monolithic minimalist concrete art museum on a cliff by the sea. On the left 42% of frame a deeply shadowed dark charcoal board-formed concrete wall with delicate realistic cast texture, little bolt holes, running tall out of the image, a quiet dark uninterrupted negative space. In center a monumental warm grey cast concrete wall in brilliant late-afternoon sunlight cut by a sharp HUGE diagonal triangular shadow. On the right a dramatic opening onto dusty pale blue sky and serene deep blue sea stretching to a clean bright horizon at mid height, a distant rocky island faint on horizon. Strong architectural lines, abstract play of geometric light and shadow on walls and reflecting across low stone floor. One single tiny elegant distant human in dark clothes silhouetted, seen walking in profile towards the right across the sunlit concrete terrace at x73% y64%, gives scale, their long shadow trails behind. Precise verticals. Serene contemplative cinematic stillness. Restrained color palette, beautiful velvety blacks and warm light, gorgeous subtle analog 35mm grain, tactile and real, timeless. Bold minimal visual hierarchy. Photorealistic exterior looking out to sea. The composition must be strong when cropped ultra wide. No railing, no furniture, no greenery, absolutely no text, letters, logo or watermark.
 
-## 其余八张的共用前缀
+## Shared direction for the other photographs
 
 Use case: photorealistic-natural. A single exquisite contemporary editorial color photograph, landscape 3:2 composition, full bleed. High-end Japanese design magazine, slow, refined, tactile stillness, stunningly composed with strong, simple visual forms, subtle natural analog film grain and restrained colors, professional art direction, luxurious velvety shadows, not a render. No logos, no captions, no watermarks, no typography, no borders.
 
