@@ -138,14 +138,26 @@ export function Cover({
   );
 }
 
-export function Meta({ p, short = false }: { p: Article; short?: boolean }) {
+type MetaProps =
+  | { p: Pick<Article, "category" | "published_at">; short: true }
+  | {
+      p:
+        | Article
+        | (Pick<Article, "category" | "published_at"> & {
+            read_minutes: number;
+          });
+      short?: false;
+    };
+
+export function Meta({ p, short = false }: MetaProps) {
   return (
     <div className="meta">
       <span>{p.category}</span>
       {p.published_at && (
         <time dateTime={p.published_at}>{date(p.published_at)}</time>
       )}
-      {!short && <span>{readTime(p.body)}</span>}
+      {!short && "body" in p && <span>{readTime(p.body)}</span>}
+      {!short && "read_minutes" in p && <span>{p.read_minutes} 分钟阅读</span>}
     </div>
   );
 }

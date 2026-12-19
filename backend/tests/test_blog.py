@@ -8,6 +8,7 @@ from argon2 import PasswordHasher
 from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import Engine, event
 
 import set_password
 from main import create_app
@@ -66,6 +67,7 @@ def editor(client):
 def test_auth_and_csrf(client):
     assert client.get("/api/admin/me").status_code == 401
     assert client.get("/api/admin/posts").status_code == 401
+    assert client.get("/api/admin/posts/1").status_code == 401
     assert client.post("/api/admin/posts", json={"title": "abc"}).status_code == 401
     assert client.put("/api/admin/site", json=SITE).status_code == 401
     assert client.delete("/api/admin/posts/1").status_code == 401
@@ -108,9 +110,17 @@ def test_secure_proxy_and_rotation(config):
         assert client.get("/api/admin/me").status_code == 401
 
 
+def summary(post):
+    return {key: value for key, value in post.items() if key != "body"}
+
+
+def initial(html):
+    return json.loads(html.split('id="journal-data">')[1].split("</script>")[0])
+
+
 def test_publish_edit_restore(editor):
     seed = editor.get("/api/posts").json()
-    assert seed[0]["published_at"] == "2025-05-31T19:15:00Z"
+    assert seed["items"][0]["published_at"] == "2025-05-31T19:15:00Z"
     result = editor.post(
         "/api/admin/posts", json={"title": "草稿", "body": "正文", "featured": True}
     )
@@ -122,12 +132,16 @@ def test_publish_edit_restore(editor):
     assert editor.get("/api/posts").json() == seed
     assert editor.get("/api" + path).status_code == 404
     assert editor.get(path).status_code == 404
-    assert editor.get("/api/admin/posts").json()[0] == draft
+    assert editor.get("/api/admin/posts").json()["items"][0] == summary(draft)
+    assert editor.get(url).json() == draft
     assert editor.delete(url).status_code == 409
     published = editor.put(url, json={**draft, "status": "published"}).json()
     assert published["version"] == 2 and published["published_at"]
-    assert editor.get("/api" + path).json() == published
-    assert editor.get("/api/posts").json() == [published, *seed]
+    assert editor.get("/api" + path).json() == {
+        **published,
+        "next": {"title": SEED["title"], "slug": SEED["slug"]},
+    }
+    assert editor.get("/api/posts").json()["items"] == [summary(published), *seed["items"]]
     assert editor.put(url, json=draft).status_code == 409
     updated = editor.put(url, json={**published, "title": "修改"}).json()
     assert updated["published_at"] == published["published_at"]
@@ -175,9 +189,19 @@ def test_public_page_data(editor):
     html = editor.get("/posts/test-html").text
     assert body not in html and "私密草稿" not in html
     assert "journal-data" not in editor.get("/admin").text
-    site, posts = json.loads(html.split('id="journal-data">')[1].split("</script>")[0])
-    assert site == SITE
-    assert posts == editor.get("/api/posts").json()
+    assert initial(html) == {
+        "site": SITE,
+        "listing": None,
+        "post": editor.get("/api/posts/test-html").json(),
+    }
+    assert initial(html)["post"]["body"] == body
+    assert SEED["body"] not in html
+    assert initial(editor.get("/about").text) == {"site": SITE, "listing": None, "post": None}
+    public = editor.get("/api/posts").json()
+    for path in ("/", "/archive"):
+        html = editor.get(path).text
+        assert initial(html) == {"site": SITE, "listing": public, "post": None}
+        assert SEED["body"] not in html and "未公开标题" not in html and "私密草稿" not in html
 
 
 def test_password_reset_preserves_config(tmp_path, monkeypatch):
@@ -212,12 +236,16 @@ def test_upload(editor):
 def test_seed_only_once(config):
     with TestClient(create_app(config)) as editor:
         editor.post("/api/admin/login", json=USER)
-        [post] = editor.get("/api/posts").json()
+        post = editor.get("/api/admin/posts/1").json()
         url = f"/api/admin/posts/{post['id']}"
         assert editor.put(url, json={**post, "status": "trash"}).is_success
         assert editor.delete(url).status_code == 204
     with TestClient(create_app(config)) as client:
-        assert client.get("/api/posts").json() == []
+        empty = client.get("/api/posts").json()
+        assert (
+            empty["total"] == 0
+            and empty["items"] == empty["featured"] == empty["categories"] == []
+        )
 
 
 @pytest.mark.parametrize(
@@ -236,3 +264,130 @@ def test_invalid_post(editor, invalid):
     response = editor.post("/api/admin/posts", json={"title": "随笔", **invalid})
     assert response.status_code == 422
     assert isinstance(response.json()["detail"], str)
+
+
+def test_paging_categories_and_navigation(config):
+    # Tied dates must still give stable pagination, category order and adjacent links.
+    posts = [
+        {
+            **SEED,
+            "slug": f"entry-{i}",
+            "title": f"文章 {i}",
+            "category": ("茶", "海", "山")[i % 3],
+            "featured": i in (0, 9),
+            "body": ("字 \n" * 350) + ("终" if i else ""),
+        }
+        for i in range(10)
+    ]
+    (config.seed / "seed.json").write_text(json.dumps(posts), encoding="utf-8")
+    with TestClient(create_app(config)) as client:
+        queries = []
+
+        def record(conn, cursor, statement, parameters, context, executemany):
+            if statement.startswith("SELECT"):
+                queries.append(statement)
+
+        event.listen(Engine, "before_cursor_execute", record)
+        try:
+            first = client.get("/api/posts").json()
+        finally:
+            event.remove(Engine, "before_cursor_execute", record)
+        assert len(queries) <= 4
+        assert all(
+            "posts.body" not in sql.replace("verso_length(posts.body)", "") for sql in queries
+        )
+        assert first["total"] == 10
+        assert first["page"] == 1 and first["page_size"] == 9
+        assert [post["slug"] for post in first["items"]] == [
+            f"entry-{i}" for i in range(9, 0, -1)
+        ]
+        assert first["categories"] == ["茶", "山", "海"]
+        assert [(p["slug"], p["read_minutes"]) for p in first["featured"]] == [
+            ("entry-9", 2),
+            ("entry-0", 1),
+        ]
+        assert all("body" not in p for p in first["items"] + first["featured"])
+        assert initial(client.get("/").text)["listing"] == first
+        last = client.get("/api/posts?page=2").json()
+        assert last["total"] == 10 and last["page"] == 2
+        assert [post["slug"] for post in last["items"]] == ["entry-0"]
+        assert last["featured"] == last["categories"] == []
+        assert client.get("/api/posts?page=3").json()["items"] == []
+        filtered = client.get("/api/posts", params={"category": "海"}).json()
+        assert filtered["total"] == 3
+        assert [post["slug"] for post in filtered["items"]] == ["entry-7", "entry-4", "entry-1"]
+        assert filtered["featured"] == first["featured"]
+        assert filtered["categories"] == first["categories"]
+        for path in ("/", "/archive"):
+            data = initial(client.get(path, params={"category": "海"}).text)
+            assert data["listing"] == filtered and data["post"] is None
+        for i in (9, 1, 0):
+            post = client.get(f"/api/posts/entry-{i}").json()
+            following = posts[(i - 1) % 10]
+            assert post["next"] == {"slug": following["slug"], "title": following["title"]}
+
+
+def test_search_and_admin_filters(editor):
+    assert editor.get("/api/posts/first").json()["next"] is None
+    created = {}
+    for status, category in [("published", "旅行"), ("draft", "计划"), ("trash", "已丢弃")]:
+        data = {
+            **SEED,
+            "status": status,
+            "category": category,
+            "slug": status,
+            "title": "文字 Héllo",
+            "excerpt": "城市札记",
+            "body": "这里有秘密 80%_A/B",
+            "featured": True,
+        }
+        response = editor.post("/api/admin/posts", json=data)
+        assert response.status_code == 201
+        created[status] = response.json()
+    for term in ("  HÉLLO ", "城市", "旅", "秘密", "%", "_", "%_a/b"):
+        results = editor.get("/api/posts", params={"q": term}).json()
+        assert results["items"] == [summary(created["published"])]
+        assert results["total"] == 1
+        assert results["featured"] == results["categories"] == []
+    assert (
+        editor.get("/api/posts", params={"q": "秘密", "category": "摄影"}).json()["total"] == 0
+    )
+    assert editor.get("/api/posts").json()["categories"] == ["旅行", "摄影"]
+    assert editor.get("/api/posts/first").json()["next"]["slug"] == "published"
+    assert (
+        editor.get("/api/posts/draft").status_code
+        == editor.get("/api/posts/trash").status_code
+        == 404
+    )
+    counts = {"published": 2, "draft": 1, "trash": 1, "all": 3}
+    admin = editor.get("/api/admin/posts").json()
+    assert admin["page_size"] == 20 and admin["counts"] == counts
+    assert [post["slug"] for post in admin["items"]] == ["draft", "published", "first"]
+    assert admin["categories"] == ["计划", "旅行", "摄影"]
+    for status, post in created.items():
+        result = editor.get("/api/admin/posts", params={"status": status, "q": "%_a/b"}).json()
+        assert result["counts"] == counts and result["categories"] == admin["categories"]
+        assert result["items"] == [summary(post)] and result["total"] == 1
+        detail = editor.get(f"/api/admin/posts/{post['id']}")
+        assert detail.json() == post and detail.headers["cache-control"] == "no-store"
+    second = editor.get("/api/admin/posts?page=2&page_size=1&q=秘密").json()
+    assert second["total"] == 2 and second["page"] == 2 and second["page_size"] == 1
+    assert second["items"] == [summary(created["published"])]
+    assert editor.get("/api/admin/posts/999999").status_code == 404
+
+
+def test_page_validation(editor):
+    for prefix in ("/api/posts", "/api/admin/posts"):
+        for params in (
+            {"page": 0},
+            {"page": "invalid"},
+            {"page": 2**64},
+            {"page_size": -1},
+            {"page_size": 101},
+            {"q": "搜" * 501},
+            {"q": "\x00"},
+        ):
+            assert editor.get(prefix, params=params).status_code == 422
+    assert editor.get("/api/posts", params={"category": "类" * 37}).status_code == 422
+    assert editor.get("/api/admin/posts?status=hidden").status_code == 422
+    assert editor.get(f"/api/admin/posts/{2**64}").status_code == 422

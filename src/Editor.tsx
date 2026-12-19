@@ -18,8 +18,15 @@ import {
 import type { StudioActions } from "./Studio";
 import { ArticleView } from "./ArticleView";
 import { CategoryInput } from "./CategoryInput";
-import { api, categories, readTime, type Article, type Post } from "./model";
-import { Cover } from "./shared";
+import {
+  api,
+  readTime,
+  useLoad,
+  type AdminPage,
+  type Article,
+  type Post,
+} from "./model";
+import { Cover, Loading } from "./shared";
 import { useGuard } from "./useGuard";
 
 const blank: Article = {
@@ -46,20 +53,34 @@ const commands = [
 
 export default function Editor(props: StudioActions) {
   const { id } = useParams();
-  const saved = props.posts.find((p) => String(p.id) === id);
-  if (id && (!saved || saved.status === "trash"))
+  const { value, error, retry } = useLoad(async () => {
+    const [page, saved] = await Promise.all([
+      api<AdminPage>("admin/posts?page_size=1"),
+      id ? api<Post>("admin/posts/" + encodeURIComponent(id)) : undefined,
+    ]);
+    return { categories: page.categories, saved };
+  });
+  useEffect(() => {
+    if (error?.status === 401) props.fail(error);
+  }, [error, props.fail]);
+  if (
+    (id && !/^[1-9]\d*$/.test(id)) ||
+    error?.status === 404 ||
+    value?.saved?.status === "trash"
+  )
     return <Navigate to="/admin" replace />;
-  return <Write {...props} saved={saved} />;
+  if (!value) return <Loading error={error} retry={retry} />;
+  return <Write {...props} {...value} />;
 }
 
 function Write({
-  saved,
-  posts,
-  replace,
+  saved: initial,
+  categories,
   notify,
   fail,
-}: StudioActions & { saved?: Post }) {
+}: StudioActions & { saved?: Post; categories: string[] }) {
   const navigate = useNavigate();
+  const [saved, setSaved] = useState(initial);
   const cache = "editing:" + (saved?.id || "new");
   const [form, setForm] = useState<Article>(() => {
     try {
@@ -120,7 +141,7 @@ function Write({
       allowNavigation();
       clearBackup();
       setForm(result);
-      replace(result);
+      setSaved(result);
       setPanel(false);
       if (!saved) navigate("/admin/edit/" + result.id, { replace: true });
       notify(
@@ -387,7 +408,11 @@ function Write({
               </div>
             </div>
             <CategoryInput
-              choices={categories(posts)}
+              choices={
+                saved && !categories.includes(saved.category)
+                  ? [saved.category, ...categories]
+                  : categories
+              }
               value={form.category}
               disabled={busy}
               onChange={(category) => edit({ category })}

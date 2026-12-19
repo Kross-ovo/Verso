@@ -56,7 +56,13 @@ docker run --rm -it --network none --user "$(id -u):$(id -g)" \
 
 ## 数据与素材
 
-首次启动自动建表，从 `backend/site.json` 和 `backend/seed.json` 写入站点和 9 篇示例文章。初始内容是虚构的第一人称写作样例，均可在后台替换。后续启动不会覆盖修改或补回已经删除的文章。公开阅读页随首个响应载入已发布文章，便于站内即时搜索，适合个人博客。文章量显著增长时可改用服务端检索和分页。
+首次启动自动建表，从 `backend/site.json` 和 `backend/seed.json` 写入站点和 9 篇示例文章。初始内容是虚构的第一人称写作样例，均可在后台替换。后续启动不会覆盖修改或补回已经删除的文章。
+
+首页、归档和搜索每次加载 9 篇，后台每次加载 20 篇。点击“更多文章”追加下一页。分类和搜索在数据库中对全部符合条件的文章生效。列表只传摘要，打开文章或进入编辑器时获取对应正文。
+
+- `GET /api/posts?page=2&page_size=9` 支持 `category` 和 `q`。首个无搜索词的页面还包含分类和精选摘要。`GET /api/posts/{slug}` 返回已发布文章和下一篇的链接信息。
+- 登录后访问 `GET /api/admin/posts` 可用 `status` 和 `q` 筛选，默认 `all` 排除回收站。`GET /api/admin/posts/{id}` 返回可编辑的完整文章。
+- 两种列表的返回值都包含 `items`、`total`、`page` 和 `page_size`。页码从 1 开始，单页最多 100 篇。
 
 - 九张初始插图在 `public/photos/`，使用内置 imagegen 生成。[图像提示词](docs/art-direction.md)记录了每张图的构图要求。
 - 上传目录为 `uploads/`，可用 `UPLOAD_DIR` 改写。接受 10 MiB 以内、最多 3200 万像素的静态 JPEG、PNG、WebP 或 AVIF，写入时重编码为 WebP。已上传文件可通过地址公开访问，包括草稿中的图片。删除文章不会删除可能被别处引用的图片。

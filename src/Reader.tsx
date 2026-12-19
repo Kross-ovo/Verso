@@ -1,14 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowRight, Link2, ArrowUp } from "lucide-react";
-import { postLink, type Post } from "./model";
+import { api, postLink, useLoad, useTitle, type PostDetail } from "./model";
 import { ArticleView } from "./ArticleView";
-import { Notice } from "./shared";
+import { Loading, Notice } from "./shared";
 import { Missing } from "./Journal";
 
-export default function Reader({ posts }: { posts: Post[] }) {
-  const { slug } = useParams();
-  const index = posts.findIndex((p) => p.slug === slug);
+export default function Reader({
+  initial,
+  siteName,
+}: {
+  initial: PostDetail | null;
+  siteName: string;
+}) {
+  const { slug = "" } = useParams();
+  const {
+    value: post,
+    error,
+    retry,
+  } = useLoad(() =>
+    initial?.slug === slug
+      ? Promise.resolve(initial)
+      : api<PostDetail>("posts/" + encodeURIComponent(slug)),
+  );
+  useTitle(post ? post.title + " · " + siteName : siteName);
+  if (error?.status === 404) return <Missing />;
+  if (!post) return <Loading error={error} retry={retry} />;
+  return <Article post={post} />;
+}
+
+function Article({ post }: { post: PostDetail }) {
+  const { next } = post;
   const progress = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -25,10 +47,7 @@ export default function Reader({ posts }: { posts: Post[] }) {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
-  }, [slug]);
-  if (index < 0) return <Missing />;
-  const post = posts[index],
-    next = posts[(index + 1) % posts.length];
+  }, []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(location.href);
@@ -62,7 +81,7 @@ export default function Reader({ posts }: { posts: Post[] }) {
             <ArrowUp />
           </button>
         </div>
-        {next !== post && (
+        {next && (
           <Link to={postLink(next)}>
             <span>下一篇</span>
             <h3>{next.title}</h3>

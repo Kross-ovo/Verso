@@ -24,24 +24,25 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  ApiError,
   api,
   date,
-  match,
   postLink,
   useLoad,
   useTitle,
+  type AdminPage,
   type Post,
+  type PostSummary,
   type Site,
   type Status,
 } from "./model";
 import { Brand, Cover, Loading, Notice, Overlay, Theme } from "./shared";
 import Editor from "./Editor";
 import { useGuard } from "./useGuard";
+import { useDebouncedSearch, usePostPages } from "./usePostPages";
 import "./studio.css";
 
 export type StudioActions = {
-  posts: Post[];
-  replace: (post: Post) => void;
   notify: (message: string) => void;
   fail: (e: unknown) => void;
 };
@@ -158,22 +159,22 @@ const tabs = {
   draft: "草稿",
   trash: "回收站",
 };
-function Dashboard({
-  posts,
-  replace,
-  remove,
-  notify,
-  fail,
-}: StudioActions & { remove: (id: number) => void }) {
+function Dashboard({ notify, fail }: StudioActions) {
   const [tab, setTab] = useState<keyof typeof tabs>("all");
   const [query, setQuery] = useState("");
-  const [confirm, setConfirm] = useState<Post>();
+  const search = useDebouncedSearch(query);
+  const [confirm, setConfirm] = useState<PostSummary>();
   const [open, setOpen] = useState(0);
   const [pending, setPending] = useState(0);
-  const [limit, setLimit] = useState(20);
-  const inTab = (p: Post, t: keyof typeof tabs) =>
-    t === "all" ? p.status !== "trash" : p.status === t;
-  const filtered = posts.filter((p) => inTab(p, tab) && match(p, query));
+  const { data, error, loading, hasMore, more, retry, refresh } =
+    usePostPages<AdminPage>(
+      `admin/posts?status=${tab}&page_size=20&q=${encodeURIComponent(search)}`,
+    );
+  const searching = query.trim() !== search;
+  const rows = searching ? [] : (data?.items ?? []);
+  useEffect(() => {
+    if (error?.status === 401) fail(error);
+  }, [error, fail]);
   useEffect(() => {
     const close = (e: Event) => {
       if (!(e.target as Element).closest(".post-tools")) setOpen(0);
@@ -188,19 +189,21 @@ function Dashboard({
       document.removeEventListener("keydown", escape);
     };
   }, []);
-  async function update(p: Post, status: Status | "remove") {
+  async function update(p: PostSummary, status: Status | "remove") {
     setConfirm(undefined);
     setOpen(0);
     setPending(p.id);
     try {
+      const path = "admin/posts/" + p.id;
+      // The list omits the body. Only act on the version the user saw.
+      const post = await api<Post>(path);
+      if (post.version !== p.version)
+        throw new ApiError("文章已在其他窗口修改，请核对后重试", 409);
       if (status === "remove") {
-        await api("admin/posts/" + p.id, "DELETE");
-        remove(p.id);
+        await api(path, "DELETE");
         notify("文章已删除");
       } else {
-        replace(
-          await api<Post>("admin/posts/" + p.id, "PUT", { ...p, status }),
-        );
+        await api(path, "PUT", { ...post, status });
         notify(
           status === "trash"
             ? "已移入回收站"
@@ -209,7 +212,10 @@ function Dashboard({
               : "已转为草稿",
         );
       }
+      refresh();
     } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 409))
+        refresh();
       fail(e);
     } finally {
       setPending(0);
@@ -229,14 +235,14 @@ function Dashboard({
           {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => (
             <button
               key={t}
+              disabled={!!pending}
               aria-pressed={tab === t}
               onClick={() => {
                 setTab(t);
-                setLimit(20);
                 setOpen(0);
               }}
             >
-              {tabs[t]} <span>{posts.filter((p) => inTab(p, t)).length}</span>
+              {tabs[t]} <span>{data?.counts[t] ?? "–"}</span>
             </button>
           ))}
         </div>
@@ -247,14 +253,16 @@ function Dashboard({
             placeholder="搜索文章"
             value={query}
             type="search"
+            maxLength={500}
+            readOnly={!!pending}
             onChange={(e) => {
               setQuery(e.target.value);
-              setLimit(20);
+              setOpen(0);
             }}
           />
         </label>
       </div>
-      <table className="post-table">
+      <table className="post-table" aria-busy={loading || searching}>
         <thead>
           <tr>
             <th>文章</th>
@@ -265,7 +273,7 @@ function Dashboard({
           </tr>
         </thead>
         <tbody>
-          {filtered.slice(0, limit).map((p) => {
+          {rows.map((p) => {
             const edit = "/admin/edit/" + p.id;
             const title = (
               <>
@@ -374,13 +382,22 @@ function Dashboard({
           })}
         </tbody>
       </table>
-      {!filtered.length && (
-        <div className="empty">{query ? "没有找到文章" : "暂无文章"}</div>
-      )}
-      {filtered.length > limit && (
-        <button className="secondary more" onClick={() => setLimit(limit + 20)}>
-          更多文章
-        </button>
+      {searching ? (
+        <Loading />
+      ) : error || !data ? (
+        <Loading error={error} retry={retry} />
+      ) : !data.items.length ? (
+        <div className="empty">{search ? "没有找到文章" : "暂无文章"}</div>
+      ) : (
+        hasMore && (
+          <button
+            className="secondary more"
+            disabled={loading || !!pending}
+            onClick={more}
+          >
+            {loading ? "加载中" : "更多文章"}
+          </button>
+        )
       )}
       {confirm && (
         <Overlay
@@ -474,11 +491,10 @@ export default function Studio() {
     retry: retrySite,
   } = useLoad(() => api<Site>("site"));
   const {
-    value: posts,
-    setValue: setPosts,
+    value: user,
     error,
     retry,
-  } = useLoad(() => api<Post[]>("admin/posts"));
+  } = useLoad(() => api<{ username: string }>("admin/me"));
   const [message, notify] = useState("");
   const { pathname } = useLocation();
   useEffect(() => {
@@ -503,17 +519,8 @@ export default function Studio() {
   }
   if (!site) return <Loading error={siteError} retry={retrySite} />;
   if (error?.status === 401) return <Login site={site} success={retry} />;
-  if (!posts) return <Loading error={error} retry={retry} />;
-  const actions: StudioActions = {
-    posts,
-    notify,
-    fail,
-    replace: (p) =>
-      setPosts((current) => [
-        p,
-        ...(current || []).filter((a) => a.id !== p.id),
-      ]),
-  };
+  if (!user) return <Loading error={error} retry={retry} />;
+  const actions: StudioActions = { notify, fail };
   const bar = <Bar site={site} logout={logout} />;
   return (
     <div className="studio">
@@ -523,12 +530,7 @@ export default function Studio() {
           element={
             <>
               {bar}
-              <Dashboard
-                {...actions}
-                remove={(id) =>
-                  setPosts((current) => current?.filter((p) => p.id !== id))
-                }
-              />
+              <Dashboard {...actions} />
             </>
           }
         />

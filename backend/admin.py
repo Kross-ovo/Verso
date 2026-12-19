@@ -5,19 +5,21 @@ from collections import deque
 from datetime import timedelta
 from threading import Lock
 from time import monotonic
+from typing import Annotated, Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from listings import PageNumber, PageSize, PostPage, SearchTerm, categories, page_items
 from store import (
     Login,
     Post,
@@ -35,6 +37,10 @@ COOKIE = "journal_session"
 SESSION_AGE = 12 * 60 * 60
 MAX_FILE = 10 * 1024 * 1024
 CONFLICT = "文章已在其他窗口修改，请刷新后重试"
+
+
+class AdminPage(PostPage):
+    counts: dict[str, int]
 
 
 class Credentials(BaseModel):
@@ -179,9 +185,37 @@ def admin_router(cfg: Settings, database) -> APIRouter:
         db.commit()
         response.delete_cookie(COOKIE, path="/api/admin")
 
-    @private.get("/posts", response_model=list[PostView])
-    def all_posts(db: Session = Depends(database)):
-        return db.scalars(select(Post).order_by(Post.updated_at.desc(), Post.id.desc())).all()
+    @private.get("/posts", response_model=AdminPage)
+    def all_posts(
+        page: PageNumber = 1,
+        page_size: PageSize = 20,
+        status: Literal["all", "published", "draft", "trash"] = "all",
+        q: SearchTerm = "",
+        db: Session = Depends(database),
+    ):
+        active = Post.status != "trash"
+        visible = active if status == "all" else Post.status == status
+        items, total = page_items(db, visible, Post.updated_at, page, page_size, q.strip())
+        counts = {"published": 0, "draft": 0, "trash": 0}
+        counts.update(db.execute(select(Post.status, func.count()).group_by(Post.status)).all())
+        counts["all"] = counts["published"] + counts["draft"]
+        return AdminPage(
+            items=items,
+            total=total,
+            page=page,
+            page_size=page_size,
+            counts=counts,
+            categories=categories(db, active, Post.updated_at),
+        )
+
+    @private.get("/posts/{post_id}", response_model=PostView)
+    def post_detail(
+        post_id: Annotated[int, Path(ge=1, le=2_147_483_647)], db: Session = Depends(database)
+    ):
+        post = db.get(Post, post_id)
+        if not post:
+            raise HTTPException(404, "文章不存在")
+        return post
 
     @private.post("/posts", response_model=PostView, status_code=201)
     def create(data: PostData, db: Session = Depends(database)):

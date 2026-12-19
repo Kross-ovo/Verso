@@ -96,10 +96,10 @@ test("不同宽度下可切换精选，返回时保留筛选和位置", async ({
 test("后台编写、预览、发布、修订、恢复与删除", async ({ page, request }) => {
   const postTitle = "桥下的灯光";
   const visibleOnSite = async () => {
-    const response = await request.get("/api/posts");
-    expect(response.ok()).toBeTruthy();
-    const posts: { title: string; body: string }[] = await response.json();
-    return posts.find((post) => post.title === postTitle)?.body;
+    const response = await request.get("/api/posts/under-the-bridge");
+    if (response.status() === 404) return undefined;
+    await expect(response).toBeOK();
+    return (await response.json()).body;
   };
 
   await login(page);
@@ -159,6 +159,9 @@ test("后台编写、预览、发布、修订、恢复与删除", async ({ page,
   await page.getByRole("button", { name: /^草稿/ }).click();
   await expect(row).toBeVisible();
   expect(await visibleOnSite()).toBeUndefined();
+  await row.getByRole("link", { name: "编辑文章" }).click();
+  await expect(body).toHaveValue("水面上还有一艘小船。");
+  await page.getByRole("link", { name: "文章管理" }).click();
   await trash();
   await row.getByLabel("彻底删除").click();
   await page.getByRole("dialog").getByText("彻底删除").click();
