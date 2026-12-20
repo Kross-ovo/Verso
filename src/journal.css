@@ -153,6 +153,10 @@
 .art {
   padding-bottom: 28px;
 }
+.art > img {
+  width: 100%;
+  aspect-ratio: 660 / 420;
+}
 .slide-controls {
   position: absolute;
   right: -8px;

@@ -230,7 +230,7 @@ function Feature({ selected }: { selected: PublicPage["featured"] }) {
           </div>
         </div>
         <div className="art" key={"art" + post.id}>
-          <Print index={index} />
+          <Cover src={post.cover} eager fallback={<Print index={index} />} />
         </div>
       </Link>
       {selected.length > 1 && (
