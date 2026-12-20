@@ -39,11 +39,16 @@ test("Browse featured posts, filter the journal, search and read", async ({
 }) => {
   await page.goto("/");
   const title = page.locator("h1");
+  const cover = page.locator(".feature img");
   await expect(title).toHaveText("Where Light Meets Concrete");
+  await expect(cover).toHaveAttribute("src", "/photos/concrete.webp");
+  await expect(cover).toBeVisible();
   await expectEnglish(page);
   await capture(page, "home");
   await page.getByRole("button", { name: "Next feature", exact: true }).click();
   await expect(title).toHaveText("A Line of Foam");
+  await expect(cover).toHaveAttribute("src", "/photos/coast.webp");
+  await expect(cover).toBeVisible();
   await page.getByRole("button", { name: "Design", exact: true }).click();
   await expect(page.locator("h3")).toHaveCount(2);
   await page.getByRole("button", { name: "List view" }).click();
@@ -131,6 +136,8 @@ test("The journal is usable with no covers and with image requests offline", asy
 }) => {
   await hideCovers(page);
   await page.goto("/");
+  const illustration = page.locator(".feature .print");
+  await expect(illustration).toBeVisible();
   await expect(page.locator(".entry")).toHaveCount(9);
   await expect(page.locator('main img[src^="/photos/"]')).toHaveCount(0);
   await expect(page.locator(".entry .plate")).toHaveCount(9);
@@ -150,6 +157,7 @@ test("The journal is usable with no covers and with image requests offline", asy
   await page.unroute("/");
   await page.route("**/photos/*.webp", (route) => route.abort());
   await page.goto("/");
+  await expect(illustration).toBeVisible();
   await expect(page.locator(".entry")).toHaveCount(9);
   await page.locator(".entry").first().scrollIntoViewIfNeeded();
   await expect(

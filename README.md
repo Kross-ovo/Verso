@@ -58,7 +58,7 @@ Use HTTPS at the reverse proxy, preserve the Host header and set `SITE_URL` to t
 - Create a post in Admin. The Markdown toolbar supports headings, emphasis, quotes, lists, inline code, links and images. You can paste images from the clipboard. Preview uses the same layout as the published article.
 - Verso preserves indentation, repeated spaces and single line breaks. Four leading spaces count as prose indentation. Use fenced blocks with three backticks on their own lines for multiline code.
 - Supply a title and category. Publishing also requires a body. Leave the slug blank to generate one or use lowercase letters, digits and single hyphens. Changing a published slug changes its link.
-- Featured posts appear newest first. Clear all features to open the journal directly on the latest entries. Covers and excerpts are optional. On mobile, use the sliders button at the top of the editor for these settings.
+- Featured posts appear newest first. Each shows its cover or a built-in illustration if the cover is missing or fails to load. Clear all features to open the journal directly on the latest entries. Covers and excerpts are optional. On mobile, use the sliders button at the top of the editor for these settings.
 - Press Ctrl+S or ⌘S to save. Saving a published article updates it immediately. Unsaved text can be recovered after reloading the same tab. Conflicting edits in separate windows require reloading the newer version.
 - Use the actions menu to move a published post to drafts or trash. Restored posts return as drafts. Permanent deletion requires confirmation in the trash.
 - Ctrl+K or ⌘K searches titles, categories, excerpts and bodies. Use the arrow keys and Enter to open a result. Dates use the Asia/Shanghai time zone.
